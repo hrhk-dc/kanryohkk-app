@@ -88,9 +88,11 @@
   const UNKNOWN_HOURS = '時間不明';
   const hasHoursData = (s) => Object.values(s.hours || {}).some((t) => has(t) && t !== UNKNOWN_HOURS);
   // 候補に出してよい店：ウェブサイトのある店・チェーン店は出さない（どの経路から来ても、ここで外す）
-  const keepable = (s) => !s.website && !s.brand;
+  // 名前がチェーン（lib/chain-list.js と同じ一覧。public/maplist/chain-list.js が読み込まれている）
+  const isChainName = (name) => !!(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(name));
+  const keepable = (s) => !s.website && !s.brand && !isChainName(s.name);
   // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
-  const POOL_VER = 'v4';
+  const POOL_VER = 'v8';
   function itemHas(s, k) {
     if (k === 'hours') return hasHoursData(s);
     if (k === 'address') return has(s.address);
@@ -318,6 +320,7 @@
   }
 
   function hoursRow(s, date) {
+    if (!hasHoursData(s)) return '<p class="meta hours-unknown">営業時間は不明</p>';   // 7日分の「時間不明」を並べない
     const wk = date ? weekKey(date) : '';
     return `<div class="hours">${DAY_ORDER.map((i) => {
       const k = DAY_KEYS[i];
@@ -508,7 +511,8 @@
     const everyName = GENRE_GROUPS.flatMap((g) => g.items);
     const genreAll = root.querySelector('#genreAll');
     if (genreAll) genreAll.textContent = everyName.every((i) => sel.has(i)) ? '全てを外す' : '全てを選択';
-    const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span><button class="btn small" data-act="gt-clear">ジャンルを全部外す</button></div>` : '';
+    // 「○件 選択中」は残す（全部外すのは、右上の「全てを外す」だけ）
+    const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span></div>` : '';
     // 検索画面と提案リスト（絞り込み）で、同じ業種の区分を出す。描くのは今見えている画面の方だけ（もう一方は空にする）。
     // どちらで選んでも、同じ選びになる
     const html = `
@@ -631,6 +635,7 @@
       <h3 class="shop-name">${esc(s.name)}</h3>
       <div class="row"><span class="tag">${esc(s.industry)}</span></div>
       <p class="meta">${ic('pin')}<span>${esc(s.address)}</span></p>
+      ${has(s.phone) ? `<div class="row"><a class="pill-btn" href="tel:${esc(s.phone)}">電話 ${esc(s.phone)}</a></div>` : ''}
       ${hoursRow(s, date)}
       <div class="actions">${actions}</div>
     </article>`;
@@ -801,7 +806,7 @@
       const args = { center, radius: radiusM, town, viewport: town ? viewport : null, category: 'all' };
       const { shops: raw, hasMore } = await D.searchShops({ ...args, page: 1 });
       const blocked = new Set(state.blocks.map((b) => b.id));
-      state.pool = raw.filter((s) => !blocked.has(s.id)).map(withScores);
+      state.pool = raw.filter((s) => keepable(s) && !blocked.has(s.id)).map(withScores);
       state.searchArgs = args;
       state.nextPage = 2;
       state.hasMore = hasMore && 1 < MAX_PAGES;
@@ -833,7 +838,7 @@
       const { shops, hasMore } = await D.searchShops({ ...state.searchArgs, page });
       const blocked = new Set(state.blocks.map((b) => b.id));
       const have = new Set(state.pool.map((s) => s.id));
-      const add = shops.filter((s) => !blocked.has(s.id) && !have.has(s.id)).map(withScores);
+      const add = shops.filter((s) => keepable(s) && !blocked.has(s.id) && !have.has(s.id)).map(withScores);
       state.pool = state.pool.concat(add);
       state.nextPage = page + 1;
       state.hasMore = hasMore && page < MAX_PAGES;
@@ -935,7 +940,7 @@
 
   function addVisit(id) {
     const s = findIn(state.pool, id) || findShop(id);
-    if (!s || inVisit(id)) return;
+    if (!s || inVisit(id) || !keepable(s)) return;   // チェーン・サイトのある店は訪問予定にも入れない
     D.visits.add(stripScores(s), state.date)
       .then(() => toast('訪問予定に追加しました'))
       .catch((e) => toast((e && e.message) || '訪問予定に追加できませんでした。もう一度お試しください'));
@@ -1018,7 +1023,8 @@
     } catch (e) {
       // 保存できなかったときは、登録できたように見せない（シートは開いたまま）
       console.error('訪問NGの保存に失敗', e);
-      toast('保存できませんでした。もう一度お試しください');
+      // 原因の見分けに、エラーの種類（例：permission-denied）を出す
+      toast(`保存できませんでした（${(e && (e.code || e.name)) || '原因不明'}）。もう一度お試しください`);
       return;
     }
     state.pool = state.pool.filter((x) => x.id !== id);
@@ -1047,7 +1053,7 @@
       state.blocks = await D.removeBlock(id);
     } catch (e) {
       console.error('訪問NGの解除に失敗', e);
-      toast('解除できませんでした。もう一度お試しください');
+      toast(`解除できませんでした（${(e && (e.code || e.name)) || '原因不明'}）。もう一度お試しください`);
       return;
     }
     toast('解除しました（次の検索から表示されます）');
@@ -1368,7 +1374,6 @@
       open.items.forEach((i) => (allOn ? state.pIndustries.delete(i) : state.pIndustries.add(i)));
       renderInd();
     },
-    'gt-clear': () => { state.pIndustries = new Set(); state.category = 'all'; renderInd(); },
     'open-only': () => { state.openOnly = !state.openOnly; renderProposal(); },
     'p-expand': (el) => {
       const id = el.dataset.id, k = el.dataset.k;

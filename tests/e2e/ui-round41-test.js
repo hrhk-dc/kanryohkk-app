@@ -83,7 +83,7 @@ const SHOPS = [
     // 5) 全部外す
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click());
     await wait(page, 400);
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-clear"]').click());
+    await sr(() => { const r = document.getElementById('mlHost').shadowRoot; r.querySelector('#genreAll').click(); if (r.querySelector('#genreAll').textContent.trim() === '全てを外す') r.querySelector('#genreAll').click(); });
     await wait(page, 200);
     const cleared = await sr(() => document.querySelectorAll('#mlHost .genre-n').length);
     ok('全部外すと、数の印も消える', cleared === 0, String(cleared));

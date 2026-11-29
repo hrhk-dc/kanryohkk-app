@@ -3132,6 +3132,7 @@ async function mountMaplist() {
   sr.appendChild(style);
   sr.appendChild(document.getElementById("mlTpl").content.cloneNode(true));
   window.__mlRoot = sr;
+  await loadScriptOnce("/maplist/chain-list.js");   // チェーンの一覧（候補の店の名前を比べる）。data.js と app.js より先に
   await loadScriptOnce("/maplist/data.js");
   await loadScriptOnce("/maplist/app.js");
   mlMounted = true;
