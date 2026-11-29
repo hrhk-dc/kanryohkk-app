@@ -31,16 +31,16 @@ async function handle(req) {
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     // リンクの店名は、住所が混ざっていることがある（検索の形「店名 住所」・「店名, 住所」）。店名と住所に分けて使う
     const parts = splitNameAndAddress(info.name);
+    if (info.addressHint && !parts.address) parts.address = info.addressHint; // 検索の形のリンクで、parseMapsUrl が分けておいた住所
     const out = { name: parts.name, lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", nameGuess: false, nameSource: "", addressGuess: false, addressSource: "", category: "", categoryDetail: "", categoryGuess: false, categoryRaw: "", categorySource: "", phone: "", hours: "", website: "", insta: "" };
 
     // 1) 座標がないリンクは、店名・住所から場所を探す（OpenStreetMap の Nominatim）。
-    //    「店名 住所」の全体 → 住所だけ（住所があるとき。店は座標の近くから、店名で探す）／店名だけ → 最初の2語 の順に、2回まで。
+    //    探す順（3回まで）：「店名 住所」→ 住所だけ（店は座標の近くから、店名で探す。店名は OpenStreetMap に無いことが多いので、住所が一番確か）→ 店名だけ → 最初の2語。
     //    見つけた場所は目安なので、その旨を知らせる
     let geocoded = false;
-    if (out.lat == null && info.name) {
+    if (out.lat == null && (parts.name || parts.address)) {
       const words = parts.name.split(/\s+/).filter(Boolean);
-      const second = parts.address || (parts.name !== info.name ? parts.name : (words.length > 2 ? words.slice(0, 2).join(" ") : ""));
-      const tries = [...new Set([info.name, second].filter(Boolean))].slice(0, 2);
+      const tries = [...new Set([[parts.name, parts.address].filter(Boolean).join(" "), parts.address, parts.name, words.length > 2 ? words.slice(0, 2).join(" ") : ""].filter(Boolean))].slice(0, 3);
       for (const q of tries) {
         try {
           if (!geocoded && tries.indexOf(q) > 0) await pause(1100); // Nominatim は1秒に1回まで
@@ -58,7 +58,7 @@ async function handle(req) {
       // 2) 座標 → 都道府県・市・区・町・番地（Nominatim）。近くの店の名前や表示名は使わない
       try {
         if (geocoded) await pause(1100);
-        const a = await cachedSearch({ cache, key: `https://cache.local/nominatim-addr/v2?k=${out.lat.toFixed(5)},${out.lng.toFixed(5)}`, run: () => reverseAddressOsm(out.lat, out.lng) }, hits);
+        const a = await cachedSearch({ cache, key: `https://cache.local/nominatim-addr/v3?k=${out.lat.toFixed(5)},${out.lng.toFixed(5)}`, run: () => reverseAddressOsm(out.lat, out.lng) }, hits);
         rev = a.data;
         Object.assign(out, { prefecture: rev.prefecture, city: rev.city, ward: rev.ward, town: rev.town });
       } catch { notes.push("住所（県・市区）を取得できませんでした"); }
