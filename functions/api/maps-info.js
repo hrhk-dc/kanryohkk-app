@@ -5,39 +5,9 @@
 //   長いURLは、通信せずそのまま読む。
 import { overpassQuery, overpassFetch, shopsOfElements, hoursText } from "../../lib/osm.js";
 import { expandMapsUrl, isMapsUrl } from "../../lib/maps-url.js";
-import { reverseAddressOsm } from "../../lib/nominatim.js";
+import { parseMapsUrl, pickShop, industryOfLookup } from "../../lib/maps-lookup.js";
+import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
-
-// Googleマップの長いURLから、店名・座標・店舗IDを取り出す（通信はしない）
-export function parseMapsUrl(u) {
-  const out = {};
-  const url = new URL(u);
-  const place = url.pathname.match(/\/maps\/place\/([^/@]+)/);
-  if (place) {
-    let n = place[1].replace(/\+/g, " ");
-    for (let k = 0; k < 2 && /%[0-9A-F]{2}/i.test(n); k++) { try { n = decodeURIComponent(n); } catch { break; } }
-    out.name = n.trim();
-  }
-  const dec = (() => { try { return decodeURIComponent(u); } catch { return u; } })();
-  const pin = dec.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
-  const at = dec.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-  const q = url.searchParams.get("q") || url.searchParams.get("query") || "";
-  const qll = q.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-  const ll = pin || at || qll;
-  if (ll) { out.lat = parseFloat(ll[1]); out.lng = parseFloat(ll[2]); }
-  if (!out.name && q && !qll && !/^\s*place_id:/i.test(q)) out.name = q.trim();
-  return out;
-}
-
-// 店名が一致する要素（なければ、一番近いもの）を探す（80m以内）
-function pickShop(shops, name, lat, lng) {
-  if (!shops.length) return null;
-  const n = String(name || "").replace(/\s+/g, "");
-  const same = n ? shops.find((s) => s.name.replace(/\s+/g, "") === n || s.name.includes(n) || n.includes(s.name.replace(/\s+/g, ""))) : null;
-  if (same) return same;
-  if (lat == null) return null;
-  return shops.slice().sort((a, b) => (a.lat - lat) ** 2 + (a.lng - lng) ** 2 - ((b.lat - lat) ** 2 + (b.lng - lng) ** 2))[0] || null;
-}
 
 async function handle(req) {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -57,41 +27,73 @@ async function handle(req) {
 
     const info = parseMapsUrl(link);
     const notes = [];
-    const out = { name: info.name || "", lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", category: "", categoryRaw: "", categorySource: "", phone: "", hours: "", website: "", insta: "" };
+    const cache = typeof caches !== "undefined" ? caches.default : null;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const out = { name: info.name || "", lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", category: "", categoryDetail: "", categoryRaw: "", categorySource: "", phone: "", hours: "", website: "", insta: "" };
+
+    // 1) 座標がないリンク（検索の形・?q=店名 など）は、店名から場所を探す（OpenStreetMap の Nominatim）。
+    //    「店名 住所」の形のこともあるので、全体 → 最初の2語 の順に試す。見つかった場所は目安なので、その旨を知らせる
+    let geocoded = false;
+    if (out.lat == null && out.name) {
+      const words = out.name.split(/\s+/).filter(Boolean);
+      const tries = [...new Set([out.name, words.length > 2 ? words.slice(0, 2).join(" ") : ""].filter(Boolean))];
+      for (const q of tries) {
+        try {
+          if (geocoded === false && tries.indexOf(q) > 0) await pause(1100); // Nominatim は1秒に1回まで
+          const g = await cachedSearch({ cache, key: `https://cache.local/nominatim-q/v1?q=${encodeURIComponent(q)}`, run: () => geocodeOsm(q) }, hits);
+          if (g.data && Number.isFinite(g.data.lat)) { out.lat = g.data.lat; out.lng = g.data.lng; geocoded = true; break; }
+        } catch { /* 次の試し方へ */ }
+      }
+      if (geocoded) notes.push("リンクに座標がなかったので、店名から場所を探しました（違うときは手で直してください）");
+    }
 
     if (out.lat != null && out.lng != null) {
       try {
-        const a = await cachedSearch({ cache: typeof caches !== "undefined" ? caches.default : null, key: `https://cache.local/nominatim-addr/v1?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}`, run: () => reverseAddressOsm(out.lat, out.lng) }, hits);
+        if (geocoded) await pause(1100);
+        const a = await cachedSearch({ cache, key: `https://cache.local/nominatim-addr/v1?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}`, run: () => reverseAddressOsm(out.lat, out.lng) }, hits);
         Object.assign(out, { prefecture: a.data.prefecture, city: a.data.city, ward: a.data.ward, town: a.data.town });
-        out.address = a.data.display;
+        // 住所は「県・市・区・町」をつなげる（Nominatim の表示名は、近くの別の店の名前が先頭に付くことがある）
+        out.address = [a.data.prefecture, a.data.city, a.data.ward, a.data.town].filter(Boolean).join("") || a.data.display;
       } catch { notes.push("住所（県・市区）を取得できませんでした"); }
 
+      // 2) 周り（150m）の店のデータから、店名が合う店を選ぶ。合う店が無ければ、別の店のデータは使わない
+      let shop = null;
       try {
-        const key = `https://cache.local/osm-near/v1?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}`;
-        const near = await cachedSearch({ cache: typeof caches !== "undefined" ? caches.default : null, key, run: async () => {
-          const els = await overpassFetch(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius: 80 }));
+        const key = `https://cache.local/osm-near/v2?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}`;
+        const near = await cachedSearch({ cache, key, run: async () => {
+          const els = await overpassFetch(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius: 150 }));
           return { els: els.map((e) => ({ el: e, tags: e.tags || {} })) };
         } }, hits);
         const shops = shopsOfElements(near.data.els.map((x) => x.el));
         const s = pickShop(shops, out.name, out.lat, out.lng);
         if (s) {
+          shop = s;
           const tags = near.data.els.find((x) => `osm:${x.el.type}/${x.el.id}` === s.id)?.tags || {};
-          out.category = s.industry;
           out.categoryRaw = [tags.cuisine, tags.shop, tags.amenity, tags.healthcare, tags.craft, tags.office].filter(Boolean).join(" ");
-          out.categorySource = "OpenStreetMap のタグ";
           out.phone = s.phone || "";
           out.website = s.website || "";
           out.insta = s.insta || "";
           if (s.hasHours) out.hours = hoursText(s.hours);
           if (s.address) out.address = s.address;
-          if (!out.name) out.name = s.name;
+          // 検索の形のリンクは、店名に住所が混ざる（「店名 住所」）ので、見つかった店の名前を使う
+          if (!out.name || info.nameFrom === "query") out.name = s.name;
         } else {
-          notes.push("業種・営業時間・電話番号は、OpenStreetMap にこの店のデータがありませんでした（手で入れてください）");
+          notes.push("営業時間・電話番号は、OpenStreetMap にこの店のデータがありませんでした（手で入れてください）");
         }
       } catch { notes.push("店のデータ（OpenStreetMap）を取得できませんでした。時間をおいてもう一度お試しください"); }
+
+      // 3) 業種：見つかった店のジャンル → なければ店名の言葉から
+      const c = industryOfLookup(shop, out.name);
+      out.category = c.category;
+      out.categoryDetail = c.detail;
+      out.categorySource = c.source ? (c.detail ? `${c.source}：${c.detail}` : c.source) : "";
     } else {
       notes.push("リンクに場所（座標）がありませんでした");
+      const c = industryOfLookup(null, out.name);
+      out.category = c.category;
+      out.categorySource = c.source;
     }
+    if (!out.category) notes.push("業種は決まりませんでした（業種を手で選んでください）");
 
     out.area = [out.prefecture, out.city, out.ward].filter(Boolean).join("");
     if (!out.address && out.area) out.address = out.area + (out.town || "");
