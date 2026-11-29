@@ -275,7 +275,8 @@ button:disabled { opacity: .45; cursor: default; }
 .bdg:empty { display: none; }
 
 /* シート（確認・件数・日付・訪問NG） */
-.sheet-root { position: fixed; inset: 0; z-index: 20; }
+/* 完了報告の下のタブ（z-index 30）より上に出す。下げたままだと、訪問NG一覧などが下のタブの後ろに隠れる。三本線メニュー（70）よりは下 */
+.sheet-root { position: fixed; inset: 0; z-index: 50; }
 .sheet-root[hidden] { display: none; }
 .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .6); }
 .sheet {
@@ -298,7 +299,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* 通知 */
 .toast {
-  position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); z-index: 30;
+  position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); z-index: 60;
   transform: translate(-50%, 20px); opacity: 0; max-width: 90vw; padding: 10px 16px; border-radius: 999px;
   background: #1a1c23; border: 1px solid var(--line); font-size: 14px; pointer-events: none; transition: opacity .3s, transform .3s;
 }
