@@ -488,14 +488,13 @@
     const tabs = [
       tab(state.category === 'all' && genreOpen === null, 'data-act="gt-all"', '全て'),
       tab(genreOpen === food.name, `data-act="gt-genre" data-name="${esc(food.name)}"`, food.name, countOf(food)),
-      tab(state.category === 'other' && genreOpen === null, 'data-act="gt-other"', '飲食店以外'),
       ...rest.map((g) => tab(genreOpen === g.name, `data-act="gt-genre" data-name="${esc(g.name)}"`, g.name, countOf(g))),
     ].join('');
     const open = GENRE_GROUPS.find((g) => g.name === genreOpen);
     let kids = '';
     if (open) {
       const allOn = open.items.every((i) => sel.has(i));
-      kids = `<div class="kids-head"><span class="genre-sum">${esc(open.name)}の細かいジャンル</span><button class="btn small" data-act="gt-all-kids">${allOn ? 'まとめて外す' : 'まとめて選択'}</button></div>
+      kids = `<div class="kids-head"><span class="genre-sum">${esc(open.name)}の細かいジャンル</span><button class="btn small" data-act="gt-all-kids">${allOn ? '全てを外す' : '全てを選択'}</button></div>
         <div class="genre-kids" role="group" aria-label="${esc(open.name)}の細かいジャンル">${open.items.map((n) => `<button class="chip${sel.has(n) ? ' on' : ''}" data-act="gt-kid" data-name="${esc(n)}" aria-pressed="${sel.has(n)}">${esc(n)}</button>`).join('')}</div>`;
     }
     const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span><button class="btn small" data-act="gt-clear">ジャンルを全部外す</button></div>` : '';
@@ -510,6 +509,7 @@
   // ---------- 提案リスト ----------
   function visibleList() {
     let list = state.pool.slice().sort(SORTERS[state.pSort] || SORTERS.rec);
+    if (state.category !== 'all') list = list.filter((s) => s.group === state.category);   // 飲食店・飲食店以外（取得済みの結果から）
     if (state.pIndustries.size) list = list.filter((s) => state.pIndustries.has(s.industry));
     if (state.openOnly) list = list.filter((s) => isOpenOn(s, state.date));
     // ルート順は、絞り込みのあとの店で、毎回作り直す（業種や営業中の変更にも合う）
@@ -746,7 +746,7 @@
       mode: a.mode,
       where: a.mode === 'address' ? a.address.trim() : [a.lat, a.lng],
       radius: state.radius,
-      category: state.category,
+      category: 'all',
       date: state.date,
     });
   }
@@ -781,7 +781,7 @@
       const town = state.radius === 'town';
       const radiusM = RADIUS.find((r) => r[0] === state.radius)[2];
       // 最初は1ページ目（20件）だけ。次のページは「追加で20件を見る」で取る
-      const args = { center, radius: radiusM, town, viewport: town ? viewport : null, category: state.category };
+      const args = { center, radius: radiusM, town, viewport: town ? viewport : null, category: 'all' };
       const { shops: raw, hasMore } = await D.searchShops({ ...args, page: 1 });
       const blocked = new Set(state.blocks.map((b) => b.id));
       state.pool = raw.filter((s) => !blocked.has(s.id)).map(withScores);
@@ -1312,9 +1312,13 @@
     'go-list': () => go('list'),
     'p-sort': (el) => { state.pSort = el.dataset.v; renderProposal(); },
     'gt-all': () => { state.category = 'all'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
-    'gt-other': () => { state.category = 'other'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
     // 大タブ（ジャンル）：開く・閉じる。飲食店は「飲食店だけ」の検索区分にもなる（3択の飲食店を兼ねる）。ほかの大タブは検索の区分を変えない
-    'gt-genre': (el) => { const n = el.dataset.name; if (n === GENRE_GROUPS[0].name) state.category = 'food'; genreOpen = genreOpen === n ? null : n; renderInd(); },
+    'gt-genre': (el) => {
+      const n = el.dataset.name;
+      if (genreOpen === n) genreOpen = null;   // 閉じるだけ（区分は変えない）
+      else { genreOpen = n; state.category = n === GENRE_GROUPS[0].name ? 'food' : 'other'; }   // 開くと、その区分（飲食店の子は飲食店、ほかは飲食店以外）
+      renderInd();
+    },
     'gt-kid': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderInd(); },
     'gt-all-kids': () => {
       const open = GENRE_GROUPS.find((g) => g.name === genreOpen);

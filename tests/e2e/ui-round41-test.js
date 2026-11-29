@@ -16,10 +16,10 @@ const ALL = { mon: '11:00〜21:00', tue: '11:00〜21:00', wed: '11:00〜21:00', 
 const BIG = ['飲食店', '美容院', '理容室', 'アパレル', '整体', '整骨院', '不動産', '建築', '土木', '教室', 'スクール', 'その他'];
 // 近い順：美容（約55m）・寿司（約110m）・理容（約220m）・学習塾（約330m）
 const SHOPS = [
-  { id: 'a', name: 'ヘアA', industry: '美容室（ヘア）', lat: 35.6605, lng: 139.70 },
-  { id: 'b', name: '寿司B', industry: '寿司・割烹', lat: 35.6610, lng: 139.70 },
-  { id: 'c', name: '理容C', industry: '理容室・バーバー', lat: 35.6620, lng: 139.70 },
-  { id: 'd', name: '塾D', industry: '学習塾（個別指導・小中高）', lat: 35.6630, lng: 139.70 },
+  { id: 'a', name: 'ヘアA', industry: '美容室（ヘア）', group: 'other', lat: 35.6605, lng: 139.70 },
+  { id: 'b', name: '寿司B', industry: '寿司・割烹', group: 'food', lat: 35.6610, lng: 139.70 },
+  { id: 'c', name: '理容C', industry: '理容室・バーバー', group: 'other', lat: 35.6620, lng: 139.70 },
+  { id: 'd', name: '塾D', industry: '学習塾（個別指導・小中高）', group: 'other', lat: 35.6630, lng: 139.70 },
 ].map((s) => ({ ...s, address: '東京都テスト区1-1', hours: ALL, phone: '03-0000-0000', website: '', insta: '', visited: false }));
 
 (async () => {
@@ -54,7 +54,7 @@ const SHOPS = [
 
     // 1) 大きなジャンルは12、この順
     const big = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.gtabs .gtab')].map((b) => (b.firstChild.textContent || '').trim()));
-    ok('業種の大タブ：全て・飲食店・飲食店以外と、12の大きなジャンル（この順）', big.join('/') === '全て/飲食店/飲食店以外/美容院/理容室/アパレル/整体/整骨院/不動産/建築/土木/教室/スクール/その他', big.join('/'));
+    ok('業種の大タブ：全て、12の大きなジャンル（この順。飲食店以外のタブはない）', big.join('/') === '全て/飲食店/美容院/理容室/アパレル/整体/整骨院/不動産/建築/土木/教室/スクール/その他', big.join('/'));
     ok('大きなジャンルを押す前は、細かいジャンルは出ない', (await sr(() => !document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids'))) === true);
 
     // 2) 美容院を押すと、その子ジャンルだけが出る

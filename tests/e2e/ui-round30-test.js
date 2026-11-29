@@ -18,7 +18,7 @@ function page(p) {
   const rating = p === 2 ? 4.8 : 3.8;
   return Array.from({ length: 20 }, (_, i) => ({
     id: `${tag}${i + 1}`, name: `テスト${tag}${i + 1}`, industry: i % 2 ? 'ラーメン・中華そば' : '寿司・割烹',
-    address: `東京都テスト区${tag}${i + 1}`, lat: 35.66 + i * 0.0003, lng: 139.7 + p * 0.0003 + i * 0.0002,
+    group: 'food', address: `東京都テスト区${tag}${i + 1}`, lat: 35.66 + i * 0.0003, lng: 139.7 + p * 0.0003 + i * 0.0002,
     rating: rating - i * 0.01, reviews: 60 + i, priceLevel: 'PRICE_LEVEL_MODERATE', opened: null, staff: null, insta: '', visited: false, hours: DAYS,
   }));
 }
@@ -66,12 +66,12 @@ const wait = (page, ms) => page.waitForTimeout(ms);
     const ind = await sr(() => {
       const root = document.getElementById('mlHost').shadowRoot;
       return {
-        labels: [...root.querySelectorAll('#s-ind .gtab')].map((b) => b.textContent.trim()).slice(0, 3),
+        labels: [...root.querySelectorAll('#s-ind .gtab')].map((b) => b.textContent.trim()).slice(0, 2),
         chips: root.querySelectorAll('#s-ind .chip:not(.genre-big):not(.genre-kids .chip)').length,   // ジャンルの絞り込み（折りたたみの中）は別
         allInd: !!document.querySelector('#allInd') || !!root.querySelector('#allInd'),
       };
     });
-    ok('業種の大タブの最初の3つは、全て・飲食店・飲食店以外', ind.labels.join('/') === '全て/飲食店/飲食店以外', JSON.stringify(ind.labels));
+    ok('業種の大タブの最初は「全て」「飲食店」（「飲食店以外」のタブはない）', ind.labels.join('/') === '全て/飲食店', JSON.stringify(ind.labels));
     ok('細かい業種のチップと「全て」ボタンは、3択の外にはない（ジャンルは折りたたみの中だけ）', ind.chips === 0 && !ind.allInd, JSON.stringify(ind));
 
     // 2) 飲食店を選んで検索 → 最初は20件まで（1ページ目だけ）
@@ -84,7 +84,7 @@ const wait = (page, ms) => page.waitForTimeout(ms);
     });
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="run-search"]').click());
     await wait(page1, 1000);
-    ok('最初の検索は1ページ目（page 1）・分類は飲食店', calls.length === 1 && calls[0].page === 1 && calls[0].category === 'food', JSON.stringify(calls));
+    ok('最初の検索は1ページ目（page 1）。分類は送らず（全て）、飲食店は画面で切る', calls.length === 1 && calls[0].page === 1 && calls[0].category === 'all', JSON.stringify(calls));
     ok('最初の検索で、業種の指定（industries）は送らない', calls.length === 1 && !calls[0].hasIndustries, '');
     const first = await cards();
     ok('最初の検索は1ページ目の20件（件数の指定はなし）', first.length === 20, first.length);
