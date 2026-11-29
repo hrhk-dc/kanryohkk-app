@@ -39,21 +39,8 @@
   // 業種の選び方（簡易）：全て・飲食店・飲食店以外。検索の分類になる（API の category）
   const CATS = [['all', '全て'], ['food', '飲食店'], ['other', '飲食店以外']];
   const catLabel = (k) => (CATS.find(([c]) => c === k) || CATS[0])[1];
-  // 業種の大きなジャンル（12）と、その子ジャンル。子ジャンルは検索（サーバー）の業種の名前と同じ。取得した結果から絞る
-  const GENRE_GROUPS = [
-    { name: '飲食店', items: ['寿司・割烹', '焼き鳥・やきとん', 'ラーメン・中華そば', '居酒屋・大衆酒場', 'カフェ・喫茶', '焼肉・ホルモン', 'そば・うどん', 'パン・洋菓子・和菓子', 'イタリアン・フレンチ・ビストロ', '中華・餃子', '定食・食堂・とんかつ・洋食', 'バー・スナック'] },
-    { name: '美容院', items: ['美容室（ヘア）', 'ネイル・まつげ', 'エステ・脱毛'] },
-    { name: '理容室', items: ['理容室・バーバー'] },
-    { name: 'アパレル', items: ['セレクト・婦人服', '古着', '呉服・着物', '靴・バッグ・小物'] },
-    { name: '整体', items: ['整体・カイロ', '鍼灸', 'リラクゼーション'] },
-    { name: '整骨院', items: ['整骨院・接骨院'] },
-    { name: '不動産', items: ['賃貸仲介', '売買・買取'] },
-    { name: '建築', items: ['工務店・注文住宅・リフォーム', '外壁・屋根塗装', '水道・電気・設備', '外構・造園'] },
-    { name: '土木', items: ['土木・解体'] },
-    { name: '教室', items: ['学習塾（個別指導・小中高）'] },
-    { name: 'スクール', items: ['スクール（語学・教習・専門）'] },
-    { name: 'その他', items: ['汎用（例：クリーニング）'] },
-  ];
+  // 業種の大きなジャンル（7）と子ジャンル：データ（data.js の GROUPS）が正。検索画面と提案リストで同じものを使う
+  const GENRE_GROUPS = D.GROUPS;
   const MAX_PAGES = 3;    // 1分類あたり60件まで
   const REASONS_BLOCK = ['出禁', '廃業・閉店', 'ターゲット外'];
   const SCREENS = ['search', 'proposal', 'list', 'later'];
@@ -97,7 +84,13 @@
   // 点数の中身（4項目）は計算に使う。画面には出さない
   const has = (v) => (typeof v === 'string' ? v.trim() !== '' : !!v);
   // 営業時間が1日分でも入っているか（データが無い店は「不明」。定休日とは区別する）
-  const hasHoursData = (s) => Object.values(s.hours || {}).some((t) => has(t));
+  // 「時間不明」は、営業時間が分からないという印（データが入っているとは数えない）
+  const UNKNOWN_HOURS = '時間不明';
+  const hasHoursData = (s) => Object.values(s.hours || {}).some((t) => has(t) && t !== UNKNOWN_HOURS);
+  // 候補に出してよい店：ウェブサイトのある店・チェーン店は出さない（どの経路から来ても、ここで外す）
+  const keepable = (s) => !s.website && !s.brand;
+  // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
+  const POOL_VER = 'v4';
   function itemHas(s, k) {
     if (k === 'hours') return hasHoursData(s);
     if (k === 'address') return has(s.address);
@@ -294,7 +287,10 @@
     if (SCREENS.includes(d.screen)) curScreen = d.screen;
     state.poolKey = typeof d.poolKey === 'string' ? d.poolKey : null;
     state.poolDay = typeof d.poolDay === 'string' ? d.poolDay : null;
-    if (sameDay && arr(d.pool).length) { state.pool = d.pool; state.snap = snapFromSaved(d.snap); return 'restored'; }
+    // 保存した候補は、今の版の検索で取ったものだけ使う（古い版は、除外や時間の読み方が違うことがある）
+    const poolOk = typeof d.poolKey === 'string' && d.poolKey.includes('"ver":"' + POOL_VER + '"');
+    if (!poolOk) { state.poolKey = null; state.poolDay = null; return 'restored'; }
+    if (sameDay && arr(d.pool).length) { state.pool = arr(d.pool).filter(keepable); state.snap = snapFromSaved(d.snap); return 'restored'; }
     return arr(d.pool).length ? 'stale' : 'restored';
   }
 
@@ -303,7 +299,12 @@
   const mapUrl = (s) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name + ' ' + s.address)}`;
   const fmtDist = (m) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`);
   // 営業時間のデータが無い店は「不明」として、営業中のフィルタで落とさない（定休日とは区別する）
-  const isOpenOn = (s, date) => !hasHoursData(s) || !!(s.hours || {})[weekKey(date)];
+  // 営業時間が分からない日は、外さない（定休とは違う）
+  const isOpenOn = (s, date) => {
+    if (!hasHoursData(s)) return true;
+    const v = (s.hours || {})[weekKey(date)];
+    return v === UNKNOWN_HOURS || !!v;
+  };
   const findIn = (list, id) => list.find((x) => x.id === id);
   const findShop = (id) => findIn(state.pool, id) || (findIn(state.visit, id) || {}).shop || (findIn(state.later, id) || {}).shop;
   const inVisit = (id) => state.visit.some((x) => x.id === id);
@@ -486,7 +487,6 @@
     const tab = (on, attrs, label, n = 0) => `<button class="gtab${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${n ? `<span class="genre-n">${n}</span>` : ''}</button>`;
     const countOf = (g) => g.items.filter((i) => sel.has(i)).length;
     const tabs = [
-      tab(state.category === 'all' && genreOpen === null, 'data-act="gt-all"', '全て'),
       tab(genreOpen === food.name, `data-act="gt-genre" data-name="${esc(food.name)}"`, food.name, countOf(food)),
       ...rest.map((g) => tab(genreOpen === g.name, `data-act="gt-genre" data-name="${esc(g.name)}"`, g.name, countOf(g))),
     ].join('');
@@ -501,12 +501,19 @@
     const genreAll = root.querySelector('#genreAll');
     if (genreAll) genreAll.textContent = everyName.every((i) => sel.has(i)) ? '全てを外す' : '全てを選択';
     const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span><button class="btn small" data-act="gt-clear">ジャンルを全部外す</button></div>` : '';
-    $('#s-ind').innerHTML = `
+    // 検索画面と提案リスト（絞り込み）で、同じ業種の区分を出す。描くのは今見えている画面の方だけ（もう一方は空にする）。
+    // どちらで選んでも、同じ選びになる
+    const html = `
       <div class="gtabs" role="tablist" aria-label="業種">${tabs}</div>
       <p class="hint">${hint}</p>
       ${kids}
       ${picked}
       <p class="hint">選んだジャンルは、取得した結果の中から絞ります（検索はし直しません）。</p>`;
+    const onProposal = curScreen === 'proposal';
+    $('#s-ind').innerHTML = onProposal ? '' : html;
+    const pInd = $('#pInd');
+    if (pInd) pInd.innerHTML = onProposal ? html : '';
+    renderProposal(); // 業種を変えたら、提案の一覧も合わせる（renderProposal は renderInd を呼ばない）
   }
 
   // ---------- 提案リスト ----------
@@ -520,6 +527,7 @@
   // 区分まで掛けると、別の大タブで選んだ業種や「全てを選択」が、区分の外として消えてしまうため
   function visibleList() {
     let list = state.pool.slice().sort(SORTERS[state.pSort] || SORTERS.rec);
+    list = list.filter(keepable);   // チェーン・サイトのある店は、どの経路から来ても出さない（最後の守り）
     if (state.pIndustries.size) list = list.filter((s) => state.pIndustries.has(s.industry));
     else if (state.category !== 'all') list = list.filter((s) => s.group === state.category);   // 飲食店・飲食店以外（取得済みの結果から）
     if (state.openOnly) list = list.filter((s) => isOpenOn(s, state.date));
@@ -537,7 +545,6 @@
     if (!sn) {
       $('#pSummary').textContent = 'まだ提案がありません。';
       $('#pView').innerHTML = '';
-      $('#pInd').innerHTML = '';
       $('#pOpenLabel').textContent = '';
       $('#pList').innerHTML = `<div class="empty"><p>まだ提案がありません。</p><button class="btn primary" data-act="go-search">条件を決める</button></div>`;
       return;
@@ -547,10 +554,7 @@
     $('#pView').innerHTML = [['list', '一覧'], ['map', '地図で見る']].map(([k, l]) =>
       `<button class="${state.pView === k ? 'on' : ''}" data-act="p-view" data-v="${k}">${l}</button>`).join('');
 
-    const inds = [...new Set(state.pool.map((s) => s.industry))];
-    $('#pInd').innerHTML = inds.map((n) => `<button class="chip${state.pIndustries.has(n) ? ' on' : ''}" data-act="p-ind" data-name="${esc(n)}">${esc(n)}</button>`).join('')
-      || '<p class="hint">候補がありません</p>';
-    // 業種は折りたたみ。閉じているときも、選んだ業種が分かるように小さく出す
+    // 業種は折りたたみ（中の区分は renderInd が描く）。閉じているときも、選んだ業種が分かるように小さく出す
     const picked = [...state.pIndustries];
     $('#pIndSum').textContent = picked.length ? `${picked.slice(0, 2).join('・')}${picked.length > 2 ? ` ほか${picked.length - 2}件` : ''}` : '全業種';
     $('#pIndFold').open = !!state.pIndOpen;
@@ -571,14 +575,9 @@
       : `<div class="empty"><p>条件に合う店がありませんでした。</p><p class="hint">半径を広げるか、条件を変えてもう一度お試しください。</p></div>`) + moreHTML();
   }
 
-  function overallDetail(s) {
-    return `<div class="detail"><p class="detail-title">おすすめ点の決め方</p>
-      <p class="hint">営業時間・住所・業種・連絡先が、どれだけそろっているかで決めています（10点満点）。店の情報は OpenStreetMap から。</p></div>`;
-  }
-
+  // 店のカード：評価の点数（○/10）は出さない。おすすめ順の並びには、内部の点数を使う（画面には出さない）
   function proposalCard(s, rank) {
     const open = isOpenOn(s, state.date);
-    const exp = (k) => state.expanded.has(s.id + ':' + k);
     const inList = inVisit(s.id) || inLater(s.id);
     const banner = s.visited
       ? `<div class="banner">${ic('info')}訪問済みの店です</div>`
@@ -587,10 +586,8 @@
       ${banner}
       <div class="shop-head">
         <span class="rank">${rank}位</span><span class="tag">${esc(s.industry)}</span>
-        <button class="overall${exp('overall') ? ' open' : ''}" data-act="p-expand" data-id="${s.id}" data-k="overall" aria-label="${s.overall.toFixed(1)}点（詳しく見る）"><b>${s.overall.toFixed(1)}</b><small>/ 10</small></button>
       </div>
       <h3 class="shop-name">${esc(s.name)}</h3>
-      ${exp('overall') ? overallDetail(s) : ''}
       ${s.reasons.length ? `<ul class="reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       <p class="meta">${ic('pin')}<span>${esc(s.address)}</span></p>
       <div class="meta-row">
@@ -754,6 +751,7 @@
   function searchKey() {
     const a = state.area;
     return JSON.stringify({
+      ver: POOL_VER,
       mode: a.mode,
       where: a.mode === 'address' ? a.address.trim() : [a.lat, a.lng],
       radius: state.radius,
@@ -1339,11 +1337,10 @@
     'go-search': () => go('search'),
     'go-list': () => go('list'),
     'p-sort': (el) => { state.pSort = el.dataset.v; renderProposal(); },
-    'gt-all': () => { state.category = 'all'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
     // 大タブ（ジャンル）：開く・閉じる。飲食店は「飲食店だけ」の検索区分にもなる（3択の飲食店を兼ねる）。ほかの大タブは検索の区分を変えない
     'gt-genre': (el) => {
       const n = el.dataset.name;
-      if (genreOpen === n) genreOpen = null;   // 閉じるだけ（区分は変えない）
+      if (genreOpen === n) { genreOpen = null; if (!state.pIndustries.size) state.category = 'all'; }   // 閉じる（選びがなければ、区分は「全て」に戻す）
       else { genreOpen = n; state.category = n === GENRE_GROUPS[0].name ? 'food' : 'other'; }   // 開くと、その区分（飲食店の子は飲食店、ほかは飲食店以外）
       renderInd();
     },
@@ -1353,6 +1350,7 @@
       const every = GENRE_GROUPS.flatMap((g) => g.items);
       const allOn = every.every((i) => state.pIndustries.has(i));
       state.pIndustries = allOn ? new Set() : new Set(every);
+      state.category = 'all';   // 全部（全て）を選んだ・外した＝区分は「全て」
       renderInd();
     },
     'gt-all-kids': () => {
@@ -1362,8 +1360,7 @@
       open.items.forEach((i) => (allOn ? state.pIndustries.delete(i) : state.pIndustries.add(i)));
       renderInd();
     },
-    'gt-clear': () => { state.pIndustries = new Set(); renderInd(); },
-    'p-ind': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderProposal(); },
+    'gt-clear': () => { state.pIndustries = new Set(); state.category = 'all'; renderInd(); },
     'open-only': () => { state.openOnly = !state.openOnly; renderProposal(); },
     'p-expand': (el) => {
       const id = el.dataset.id, k = el.dataset.k;
