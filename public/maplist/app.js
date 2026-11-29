@@ -92,7 +92,7 @@
   const isChainName = (name) => !!(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(name));
   const keepable = (s) => !s.website && !s.brand && !isChainName(s.name);
   // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
-  const POOL_VER = 'v6';
+  const POOL_VER = 'v7';
   function itemHas(s, k) {
     if (k === 'hours') return hasHoursData(s);
     if (k === 'address') return has(s.address);
@@ -804,7 +804,7 @@
       const args = { center, radius: radiusM, town, viewport: town ? viewport : null, category: 'all' };
       const { shops: raw, hasMore } = await D.searchShops({ ...args, page: 1 });
       const blocked = new Set(state.blocks.map((b) => b.id));
-      state.pool = raw.filter((s) => !blocked.has(s.id)).map(withScores);
+      state.pool = raw.filter((s) => keepable(s) && !blocked.has(s.id)).map(withScores);
       state.searchArgs = args;
       state.nextPage = 2;
       state.hasMore = hasMore && 1 < MAX_PAGES;
@@ -836,7 +836,7 @@
       const { shops, hasMore } = await D.searchShops({ ...state.searchArgs, page });
       const blocked = new Set(state.blocks.map((b) => b.id));
       const have = new Set(state.pool.map((s) => s.id));
-      const add = shops.filter((s) => !blocked.has(s.id) && !have.has(s.id)).map(withScores);
+      const add = shops.filter((s) => keepable(s) && !blocked.has(s.id) && !have.has(s.id)).map(withScores);
       state.pool = state.pool.concat(add);
       state.nextPage = page + 1;
       state.hasMore = hasMore && page < MAX_PAGES;
@@ -938,7 +938,7 @@
 
   function addVisit(id) {
     const s = findIn(state.pool, id) || findShop(id);
-    if (!s || inVisit(id)) return;
+    if (!s || inVisit(id) || !keepable(s)) return;   // チェーン・サイトのある店は訪問予定にも入れない
     D.visits.add(stripScores(s), state.date)
       .then(() => toast('訪問予定に追加しました'))
       .catch((e) => toast((e && e.message) || '訪問予定に追加できませんでした。もう一度お試しください'));
