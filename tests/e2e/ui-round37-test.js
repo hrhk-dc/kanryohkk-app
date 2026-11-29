@@ -142,7 +142,8 @@ const OSM_SHOPS = [
       sorts: [...document.querySelectorAll('#mlSortBar [data-ml-sort]')].map((b) => b.dataset.mlSort).join('/'),
       shown: document.getElementById('mlHost').shadowRoot.querySelectorAll('#pList .shop').length,
     }));
-    ok('古い保存の並び「評価順」が残っていても、画面は壊れない（提案が出る）', oldSort.shown >= 1 && oldErrors.length === 0, JSON.stringify({ ...oldSort, errors: oldErrors }));
+    // 古い版（検索の鍵に版の印がない）で保存した候補は使わない。並びが「評価順」でも、画面は壊れずエラーが出ない
+    ok('古い保存の並び「評価順」が残っていても、画面は壊れない（古い版の候補は使わず、エラーなし）', oldSort.shown === 0 && oldErrors.length === 0, JSON.stringify({ ...oldSort, errors: oldErrors }));
     await oldCtx.close();
 
     // 6) 390px：横にはみ出さない

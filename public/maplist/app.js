@@ -84,7 +84,13 @@
   // 点数の中身（4項目）は計算に使う。画面には出さない
   const has = (v) => (typeof v === 'string' ? v.trim() !== '' : !!v);
   // 営業時間が1日分でも入っているか（データが無い店は「不明」。定休日とは区別する）
-  const hasHoursData = (s) => Object.values(s.hours || {}).some((t) => has(t));
+  // 「時間不明」は、営業時間が分からないという印（データが入っているとは数えない）
+  const UNKNOWN_HOURS = '時間不明';
+  const hasHoursData = (s) => Object.values(s.hours || {}).some((t) => has(t) && t !== UNKNOWN_HOURS);
+  // 候補に出してよい店：ウェブサイトのある店・チェーン店は出さない（どの経路から来ても、ここで外す）
+  const keepable = (s) => !s.website && !s.brand;
+  // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
+  const POOL_VER = 'v4';
   function itemHas(s, k) {
     if (k === 'hours') return hasHoursData(s);
     if (k === 'address') return has(s.address);
@@ -281,7 +287,10 @@
     if (SCREENS.includes(d.screen)) curScreen = d.screen;
     state.poolKey = typeof d.poolKey === 'string' ? d.poolKey : null;
     state.poolDay = typeof d.poolDay === 'string' ? d.poolDay : null;
-    if (sameDay && arr(d.pool).length) { state.pool = d.pool; state.snap = snapFromSaved(d.snap); return 'restored'; }
+    // 保存した候補は、今の版の検索で取ったものだけ使う（古い版は、除外や時間の読み方が違うことがある）
+    const poolOk = typeof d.poolKey === 'string' && d.poolKey.includes('"ver":"' + POOL_VER + '"');
+    if (!poolOk) { state.poolKey = null; state.poolDay = null; return 'restored'; }
+    if (sameDay && arr(d.pool).length) { state.pool = arr(d.pool).filter(keepable); state.snap = snapFromSaved(d.snap); return 'restored'; }
     return arr(d.pool).length ? 'stale' : 'restored';
   }
 
@@ -290,7 +299,12 @@
   const mapUrl = (s) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name + ' ' + s.address)}`;
   const fmtDist = (m) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`);
   // 営業時間のデータが無い店は「不明」として、営業中のフィルタで落とさない（定休日とは区別する）
-  const isOpenOn = (s, date) => !hasHoursData(s) || !!(s.hours || {})[weekKey(date)];
+  // 営業時間が分からない日は、外さない（定休とは違う）
+  const isOpenOn = (s, date) => {
+    if (!hasHoursData(s)) return true;
+    const v = (s.hours || {})[weekKey(date)];
+    return v === UNKNOWN_HOURS || !!v;
+  };
   const findIn = (list, id) => list.find((x) => x.id === id);
   const findShop = (id) => findIn(state.pool, id) || (findIn(state.visit, id) || {}).shop || (findIn(state.later, id) || {}).shop;
   const inVisit = (id) => state.visit.some((x) => x.id === id);
@@ -513,6 +527,7 @@
   // 区分まで掛けると、別の大タブで選んだ業種や「全てを選択」が、区分の外として消えてしまうため
   function visibleList() {
     let list = state.pool.slice().sort(SORTERS[state.pSort] || SORTERS.rec);
+    list = list.filter(keepable);   // チェーン・サイトのある店は、どの経路から来ても出さない（最後の守り）
     if (state.pIndustries.size) list = list.filter((s) => state.pIndustries.has(s.industry));
     else if (state.category !== 'all') list = list.filter((s) => s.group === state.category);   // 飲食店・飲食店以外（取得済みの結果から）
     if (state.openOnly) list = list.filter((s) => isOpenOn(s, state.date));
@@ -743,6 +758,7 @@
   function searchKey() {
     const a = state.area;
     return JSON.stringify({
+      ver: POOL_VER,
       mode: a.mode,
       where: a.mode === 'address' ? a.address.trim() : [a.lat, a.lng],
       radius: state.radius,
