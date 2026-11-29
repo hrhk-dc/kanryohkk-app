@@ -3267,7 +3267,7 @@ function shopFromVisit(v) {
 function buildShopItems(s) {
   return [
     { id: "shopName", label: "店舗名", type: "text", value: s.name || "" },
-    { id: "mapsUrl", label: "GoogleマップのURL", type: "maps", value: `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(s.id)}` },
+    { id: "mapsUrl", label: "GoogleマップのURL", type: "maps", value: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name || ""} ${s.address || ""}`.trim())}` }, // 店の id は OpenStreetMap のもの（osm:node/…）で、Google の場所IDではない。マップリストの「Map URLコピー」と同じ、店名＋住所の検索
     { id: "category", label: "業種", type: "select", value: s.industry || "" },
     { id: "address", label: "住所", type: "text", value: s.address || "" },
     { id: "hours", label: "営業時間", type: "textarea", value: hoursText(s.hours) },

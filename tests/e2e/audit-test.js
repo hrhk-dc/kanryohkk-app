@@ -118,6 +118,12 @@ const SHOPS = [
     ok('業種「不動産」：売買・買取が入る', (await pick('不動産')) === 'テスト不動産', await shown());
     ok('業種「美容院」：美容室が入る', (await pick('美容院')) === 'テスト美容室', await shown());
     ok('業種「その他」：4店のどれも入らない', (await pick('その他')) === '', await shown());
+    // 7) マップリストから入れた店のGoogleマップのURLは、場所ID（OpenStreetMapのidは無効）ではなく、店名＋住所の検索
+    await page.selectOption('#schedIndustry', '');
+    await page.waitForTimeout(300);
+    const links = await page.evaluate(() => [...document.querySelectorAll('#appView a[href*="google"], #appView [data-copy*="google"]')].map((a) => a.getAttribute('href') || a.dataset.copy));
+    ok('GoogleマップのURL：場所ID（place_id）を使わない', links.length > 0 && links.every((l) => !/place_id/.test(l)), links.join(' | '));
+    ok('GoogleマップのURL：店名と住所の検索になっている', links.some((l) => /maps\/search\/\?api=1&query=/.test(l) && decodeURIComponent(l).includes('テスト寿司 東京都テスト区')), links[0]);
     ok('ページのエラーなし', errors.length === 0, errors.join(' | '));
   } catch (e) {
     ok('テストの実行（例外）', false, e.message);
