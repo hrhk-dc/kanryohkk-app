@@ -3189,6 +3189,9 @@ document.getElementById("mainNav")?.addEventListener("click", (e) => {
 window.addEventListener("ml-screen", (e) => {
   // 提案リストを開いているときだけ、上のバーに並び替えを出す（body.ml-proposal。完了報告に戻れば隠れる）
   document.body.classList.toggle("ml-proposal", e.detail === "proposal");
+  // 画面の名前は、マップリストに切り替わる前（起動時の組み込み中）に変わったときも覚えておく。
+  // 切り替えのときに、覚えた画面の印を出すため（覚えないと「検索」の印のまま残る）
+  mlTabName = e.detail;
   if (curApp === "ml") setMlActive(e.detail);
 });
 // 提案リストの並び順が変わったら、上のバーの印を合わせる
