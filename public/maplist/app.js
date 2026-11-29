@@ -320,6 +320,7 @@
   }
 
   function hoursRow(s, date) {
+    if (!hasHoursData(s)) return '<p class="meta hours-unknown">営業時間は不明</p>';   // 7日分の「時間不明」を並べない
     const wk = date ? weekKey(date) : '';
     return `<div class="hours">${DAY_ORDER.map((i) => {
       const k = DAY_KEYS[i];
@@ -634,6 +635,7 @@
       <h3 class="shop-name">${esc(s.name)}</h3>
       <div class="row"><span class="tag">${esc(s.industry)}</span></div>
       <p class="meta">${ic('pin')}<span>${esc(s.address)}</span></p>
+      ${has(s.phone) ? `<div class="row"><a class="pill-btn" href="tel:${esc(s.phone)}">電話 ${esc(s.phone)}</a></div>` : ''}
       ${hoursRow(s, date)}
       <div class="actions">${actions}</div>
     </article>`;
