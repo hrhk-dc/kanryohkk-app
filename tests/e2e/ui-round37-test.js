@@ -89,7 +89,7 @@ const OSM_SHOPS = [
     ok('店カードに、評価・口コミ・価格帯・Google前提の表記がない', bad.length === 0, bad.map((c) => c.name).join(','));
     ok('理由：営業時間が無い店には「営業時間が分かって」と書かない', !byName['テスト喫茶B']?.reasons.some((r) => r.includes('営業時間が分かって')), JSON.stringify(byName['テスト喫茶B']?.reasons));
     ok('理由：評価や口コミに触れない', cards.every((c) => c.reasons.every((r) => !/評価|口コミ|価格|無い/.test(r))), JSON.stringify(cards.map((c) => c.reasons)));
-    ok('理由：取れている情報から書く（全部そろった店は、住所・業種・連絡先の理由が出る）', byName['テスト食堂A']?.reasons.some((r) => r.includes('住所')) && byName['テスト食堂A']?.reasons.some((r) => r.includes('電話番号')), JSON.stringify(byName['テスト食堂A']?.reasons));
+    ok('理由：「住所がはっきり」などの一般的な理由は出ない（店ならではの特徴だけ）', cards.every((c) => c.reasons.every((r) => !/住所がはっきり|営業時間が分かって|電話番号が分かって|近く/.test(r))), JSON.stringify(cards.map((c) => c.reasons)));
 
     // 3) 点数の詳細：項目ごとの表は出ない（総合の説明だけ）
     await page.evaluate(() => {
