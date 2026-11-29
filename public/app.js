@@ -1535,7 +1535,10 @@ $("#reportList").addEventListener("click", async (e) => {
 function syncVisitRows() {
   visitRows = [...document.querySelectorAll("#visitRows .row-card")].map((row) => {
     const v = toValues(collectItems(row, formats.visit));
-    if (row.querySelector('[data-field-id="category"]')?.dataset.guess) v.__catGuess = true; // 再描画しても「推定」の印を残す（保存はしない）
+    // 再描画しても「推定」の印を残す（印だけで、保存はしない）。{ 項目のid: 種類 }
+    const g = {};
+    row.querySelectorAll("[data-field-id][data-guess]").forEach((el) => { g[el.dataset.fieldId] = el.dataset.guess; });
+    if (Object.keys(g).length) v.__guess = g;
     return v;
   });
 }
@@ -1593,7 +1596,7 @@ function renderVisitRows() {
       </details>
     </div>`).join("") : `<p class="rows-empty">上にGoogleマップのリンクを貼ると、ここに1件ずつカードができます</p>`;
   document.querySelectorAll("#visitRows .row-card").forEach((r, i) => {
-    if (visitRows[i] && visitRows[i].__catGuess) setCategoryGuess(r, true);
+    if (visitRows[i] && visitRows[i].__guess) Object.entries(visitRows[i].__guess).forEach(([id, key]) => setFieldGuess(r, id, true, key));
     updateRowSummary(r);
   });
   $("#addVisitRow").classList.toggle("hidden", !!editingVisitId);
@@ -1699,39 +1702,47 @@ function applyLookup(row, info, overwrite = false) {
     }
     if (key && val && (overwrite || !el.value)) {
       el.value = val; n++;
-      if (key === "category") setCategoryGuess(row, !!info.categoryGuess);
+      // 店名・住所・業種は、推定や補完で入れたとき（サーバーが xxxGuess:true を返す）、画面で分かるようにする。入れなかった項目は印を外す
+      if (GUESS_KEYS[key]) setFieldGuess(row, id, !!info[key + "Guess"], key);
     }
   });
   updateRowSummary(row);
   return n;
 }
 
-/* 業種を「推定」で入れたときの印（グレーの注記）。見えるように「確認・修正」を開いておく。選び直すと消える */
-const GUESS_NOTE = "推定で入れました。違うときは、ここで選び直してください";
-function setCategoryGuess(row, on) {
-  const sel = row.querySelector('[data-field-id="category"]');
-  if (!sel) return;
-  const label = sel.closest("label");
+/* 店名・住所・業種を「推定」「補完」で入れたときの印（グレーの注記）。見えるように「確認・修正」を開いておく。人が直すと消える */
+const GUESS_KEYS = { name: "店名", address: "住所", category: "業種" };
+const GUESS_NOTES = {
+  name: "推定で入れました（住所などを除いて整えました）。違うときは、ここで直してください",
+  address: "座標などから補って入れました。違うときは、ここで直してください",
+  category: "推定で入れました。違うときは、ここで選び直してください",
+};
+function setFieldGuess(row, fieldId, on, key = "category") {
+  const el = row.querySelector(`[data-field-id="${CSS.escape(fieldId)}"]`);
+  if (!el) return;
+  const label = el.closest("label");
   label?.querySelector(".guess-note")?.remove();
   if (on) {
-    sel.dataset.guess = "1";
+    el.dataset.guess = key;
     const note = document.createElement("span");
     note.className = "lookup-status guess-note";
-    note.textContent = GUESS_NOTE;
+    note.textContent = GUESS_NOTES[key] || GUESS_NOTES.category;
     label?.appendChild(note);
     row.querySelector(".row-more")?.setAttribute("open", "");
   } else {
-    delete sel.dataset.guess;
+    delete el.dataset.guess;
   }
 }
-// 人が業種を選び直したら、推定の印は外す
-$("#visitRows").addEventListener("change", (e) => {
-  const el = e.target.closest('[data-field-id="category"]');
-  if (!el || !el.dataset.guess) return;
+// 人が直したら（入力・選び直し）、推定の印は外す
+const clearGuessOnEdit = (e) => {
+  const el = e.target.closest("[data-field-id][data-guess]");
+  if (!el) return;
   const row = el.closest(".row-card");
-  setCategoryGuess(row, false);
+  setFieldGuess(row, el.dataset.fieldId, false);
   updateRowSummary(row);
-});
+};
+$("#visitRows").addEventListener("change", clearGuessOnEdit);
+$("#visitRows").addEventListener("input", clearGuessOnEdit);
 
 /* 行の上に「読み取った内容」の要約を出す（修正は「確認・修正」を開いて行う） */
 function updateRowSummary(row) {
@@ -1739,7 +1750,8 @@ function updateRowSummary(row) {
   const box = row.querySelector(".row-summary");
   if (!box) return;
   const val = (id) => row.querySelector(`[data-field-id="${CSS.escape(id)}"]`)?.value.trim() || "";
-  const name = val("shopName");
+  const nameGuess = row.querySelector('[data-field-id="shopName"]')?.dataset.guess ? "（推定）" : "";
+  const name = val("shopName") ? val("shopName") + nameGuess : "";
   const hours = val("hours").split("\n")[0];
   const catGuess = row.querySelector('[data-field-id="category"]')?.dataset.guess ? "（推定）" : "";
   const parts = [["都道府県", val("prefecture")], ["市", val("city")], ["区", val("ward")], ["業種", val("category") ? val("category") + catGuess : ""]].filter(([, x]) => x);
