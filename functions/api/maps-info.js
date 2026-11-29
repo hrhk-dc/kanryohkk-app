@@ -5,7 +5,7 @@
 //   長いURLは、通信せずそのまま読む。
 import { overpassQuery, overpassFetch, shopsOfElements, hoursText } from "../../lib/osm.js";
 import { expandMapsUrl, isMapsUrl } from "../../lib/maps-url.js";
-import { parseMapsUrl, pickShop, industryOfLookup } from "../../lib/maps-lookup.js";
+import { parseMapsUrl, pickShop, industryOfLookup, mergeAddress } from "../../lib/maps-lookup.js";
 import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
 
@@ -36,7 +36,8 @@ async function handle(req) {
     let geocoded = false;
     if (out.lat == null && out.name) {
       const words = out.name.split(/\s+/).filter(Boolean);
-      const tries = [...new Set([out.name, words.length > 2 ? words.slice(0, 2).join(" ") : ""].filter(Boolean))];
+      // リンクに住所が入っていれば、住所で探すのが一番確か（店名は OpenStreetMap に無いことが多い）
+      const tries = [...new Set([info.addressHint || "", info.addressHint ? `${out.name} ${info.addressHint}` : "", out.name, words.length > 2 ? words.slice(0, 2).join(" ") : ""].filter(Boolean))].slice(0, 3);
       for (const q of tries) {
         try {
           if (geocoded === false && tries.indexOf(q) > 0) await pause(1100); // Nominatim は1秒に1回まで
@@ -74,7 +75,7 @@ async function handle(req) {
           out.website = s.website || "";
           out.insta = s.insta || "";
           if (s.hasHours) out.hours = hoursText(s.hours);
-          if (s.address) out.address = s.address;
+          if (s.address) out.address = mergeAddress(out.address, s.address);   // 番地だけの住所で、県・市を消さない
           // 検索の形のリンクは、店名に住所が混ざる（「店名 住所」）ので、見つかった店の名前を使う
           if (!out.name || info.nameFrom === "query") out.name = s.name;
         } else {
@@ -96,6 +97,7 @@ async function handle(req) {
       out.categoryGuess = c.guess;
     }
 
+    if (!out.address && info.addressHint) out.address = info.addressHint;   // リンクに書かれていた住所
     out.area = [out.prefecture, out.city, out.ward].filter(Boolean).join("");
     if (!out.address && out.area) out.address = out.area + (out.town || "");
     const found = !!(out.name || out.area);
