@@ -15,7 +15,7 @@ const hrs = Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const results = [];
 const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra: String(extra) });
 
-const info = (name, category) => ({ ok: true, name, lat: 35.662, lng: 139.699, prefecture: '東京都', city: '', ward: '渋谷区', town: '宇田川町', area: '東京都渋谷区', address: '東京都渋谷区宇田川町', category, categoryDetail: '', categoryRaw: '', categorySource: 'OpenStreetMap のタグ', phone: '', hours: '', website: '', insta: '', notes: [] });
+const info = (name, category, guess = false) => ({ ok: true, name, lat: 35.662, lng: 139.699, prefecture: '東京都', city: '', ward: '渋谷区', town: '宇田川町', area: '東京都渋谷区', address: '東京都渋谷区宇田川町', category, categoryGuess: guess, categoryDetail: '', categoryRaw: '', categorySource: guess ? '推定：店名の言葉から' : 'OpenStreetMap のタグ', phone: '', hours: '', website: '', insta: '', notes: [] });
 
 async function open(browser, answer) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
@@ -46,7 +46,7 @@ const paste = async (page, link) => {
   return page.evaluate(() => {
     const row = document.querySelector('#visitRows .row-card');
     const s = row && row.querySelector('[data-field-id="category"]');
-    return { value: s ? s.value : null, summary: row ? (row.querySelector('.row-summary')?.innerText || '') : '', status: row ? (row.querySelector('.lookup-status')?.textContent || '') : '' };
+    return { value: s ? s.value : null, guess: !!(s && s.dataset.guess), note: !!(row && row.querySelector('.guess-note')), open: !!(row && row.querySelector('.row-more')?.open), summary: row ? (row.querySelector('.row-summary')?.innerText || '') : '', status: row ? (row.querySelector('.lookup-status')?.textContent || '') : '' };
   });
 };
 
@@ -75,11 +75,37 @@ const paste = async (page, link) => {
       const a = await paste(page, RAMEN_LONG);
       ok('細かいジャンル（売買・買取）が来ても、業種欄は「不動産」になる', a.value === '不動産', JSON.stringify(a));
     }
-    // 3) 業種が決まらないときは、空のまま（誤った業種を入れない）
+    // 3) 推定で入れた業種：「推定」と分かる表示が出て、人がその場で直せる
     {
-      const { page } = await open(browser, () => info('一蘭 渋谷店', ''));
+      const { page } = await open(browser, () => info('山田ヘアサロン', '美容院', true));
       const a = await paste(page, RAMEN_LONG);
-      ok('業種が決まらないときは、業種欄は空のまま', a.value === '', JSON.stringify(a));
+      ok('推定：業種欄に値が入る', a.value === '美容院', JSON.stringify(a));
+      ok('推定：「推定で入れました」の注記が出ている', a.note && a.guess, JSON.stringify(a));
+      ok('推定：「確認・修正」が開いていて、業種欄が見える', a.open, JSON.stringify(a));
+      ok('推定：要約の業種に「（推定）」が付く', /美容院（推定）/.test(a.summary), a.summary);
+      ok('推定：状態表示に「推定」と根拠が出る', /推定：店名の言葉から/.test(a.status), a.status);
+      // 再描画（別の行を追加）しても、推定の印は残る
+      await page.click('#addVisitRow');
+      await page.waitForTimeout(400);
+      const kept = await page.evaluate(() => { const s = document.querySelector('#visitRows .row-card [data-field-id="category"]'); return { guess: !!s.dataset.guess, note: !!s.closest('label').querySelector('.guess-note'), value: s.value }; });
+      ok('推定：行を追加して再描画しても、印と値が残る', kept.guess && kept.note && kept.value === '美容院', JSON.stringify(kept));
+      // 人が選び直したら、推定の印は消え、選んだ値になる
+      await page.selectOption('#visitRows .row-card [data-field-id="category"]', '飲食店');
+      await page.waitForTimeout(300);
+      const fixed = await page.evaluate(() => { const row = document.querySelector('#visitRows .row-card'); const s = row.querySelector('[data-field-id="category"]'); return { value: s.value, guess: !!s.dataset.guess, note: !!row.querySelector('.guess-note'), summary: row.querySelector('.row-summary').innerText }; });
+      ok('選び直すと、推定の印が消え、選んだ値（飲食店）になる', fixed.value === '飲食店' && !fixed.guess && !fixed.note && !/推定/.test(fixed.summary), JSON.stringify(fixed));
+    }
+    // 3b) 手がかりがゼロのときは「その他」が推定で入る（空にしない）
+    {
+      const { page } = await open(browser, () => info('そのへんの店', 'その他', true));
+      const a = await paste(page, RAMEN_LONG);
+      ok('手がかりがゼロ：業種欄は「その他」（推定）になる', a.value === 'その他' && a.guess && a.note, JSON.stringify(a));
+    }
+    // 3c) OSM・チェーン名から決まった業種は、推定の表示を出さない
+    {
+      const { page } = await open(browser, () => info('一蘭 渋谷店', '飲食店', false));
+      const a = await paste(page, RAMEN_LONG);
+      ok('OSM・チェーン名で決まった業種：推定の表示は出ない', a.value === '飲食店' && !a.guess && !a.note && !/推定/.test(a.summary), JSON.stringify(a));
     }
     // 4) マップリストから訪問リストに入れた店の業種も、同じ7つの値（細かいジャンルではなく）で入る
     {

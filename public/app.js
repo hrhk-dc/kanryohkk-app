@@ -1533,8 +1533,11 @@ $("#reportList").addEventListener("click", async (e) => {
 
 /* ---------- 翌日訪問リスト：入力 ---------- */
 function syncVisitRows() {
-  visitRows = [...document.querySelectorAll("#visitRows .row-card")].map((row) =>
-    toValues(collectItems(row, formats.visit)));
+  visitRows = [...document.querySelectorAll("#visitRows .row-card")].map((row) => {
+    const v = toValues(collectItems(row, formats.visit));
+    if (row.querySelector('[data-field-id="category"]')?.dataset.guess) v.__catGuess = true; // 再描画しても「推定」の印を残す（保存はしない）
+    return v;
+  });
 }
 
 /* 項目名から「マップから自動で入れる項目か」を判断（管理者が追加した項目にも対応） */
@@ -1589,7 +1592,10 @@ function renderVisitRows() {
         ${fieldsHtml(otherFields, vals, isAutoField)}
       </details>
     </div>`).join("") : `<p class="rows-empty">上にGoogleマップのリンクを貼ると、ここに1件ずつカードができます</p>`;
-  document.querySelectorAll("#visitRows .row-card").forEach((r) => updateRowSummary(r));
+  document.querySelectorAll("#visitRows .row-card").forEach((r, i) => {
+    if (visitRows[i] && visitRows[i].__catGuess) setCategoryGuess(r, true);
+    updateRowSummary(r);
+  });
   $("#addVisitRow").classList.toggle("hidden", !!editingVisitId);
   $("#bulkBox").classList.toggle("hidden", !!editingVisitId);
   $("#saveVisits").textContent = editingVisitId ? "更新する" : (visitRows.length > 1 ? `${visitRows.length}件まとめて保存` : "保存する");
@@ -1691,11 +1697,41 @@ function applyLookup(row, info, overwrite = false) {
       const c = classifyIndustry(val, info.name || "");
       val = [...el.options].some((o) => o.value === c) ? c : "";
     }
-    if (key && val && (overwrite || !el.value)) { el.value = val; n++; }
+    if (key && val && (overwrite || !el.value)) {
+      el.value = val; n++;
+      if (key === "category") setCategoryGuess(row, !!info.categoryGuess);
+    }
   });
   updateRowSummary(row);
   return n;
 }
+
+/* 業種を「推定」で入れたときの印（グレーの注記）。見えるように「確認・修正」を開いておく。選び直すと消える */
+const GUESS_NOTE = "推定で入れました。違うときは、ここで選び直してください";
+function setCategoryGuess(row, on) {
+  const sel = row.querySelector('[data-field-id="category"]');
+  if (!sel) return;
+  const label = sel.closest("label");
+  label?.querySelector(".guess-note")?.remove();
+  if (on) {
+    sel.dataset.guess = "1";
+    const note = document.createElement("span");
+    note.className = "lookup-status guess-note";
+    note.textContent = GUESS_NOTE;
+    label?.appendChild(note);
+    row.querySelector(".row-more")?.setAttribute("open", "");
+  } else {
+    delete sel.dataset.guess;
+  }
+}
+// 人が業種を選び直したら、推定の印は外す
+$("#visitRows").addEventListener("change", (e) => {
+  const el = e.target.closest('[data-field-id="category"]');
+  if (!el || !el.dataset.guess) return;
+  const row = el.closest(".row-card");
+  setCategoryGuess(row, false);
+  updateRowSummary(row);
+});
 
 /* 行の上に「読み取った内容」の要約を出す（修正は「確認・修正」を開いて行う） */
 function updateRowSummary(row) {
@@ -1705,7 +1741,8 @@ function updateRowSummary(row) {
   const val = (id) => row.querySelector(`[data-field-id="${CSS.escape(id)}"]`)?.value.trim() || "";
   const name = val("shopName");
   const hours = val("hours").split("\n")[0];
-  const parts = [["都道府県", val("prefecture")], ["市", val("city")], ["区", val("ward")], ["業種", val("category")]].filter(([, x]) => x);
+  const catGuess = row.querySelector('[data-field-id="category"]')?.dataset.guess ? "（推定）" : "";
+  const parts = [["都道府県", val("prefecture")], ["市", val("city")], ["区", val("ward")], ["業種", val("category") ? val("category") + catGuess : ""]].filter(([, x]) => x);
   const place = parts.length || val("area");
   box.innerHTML = name || place ? `
     <div class="sum-name">${esc(name || "（店舗名なし）")}</div>
@@ -2099,7 +2136,7 @@ $("#visitList").addEventListener("click", async (e) => {
     if (!catOf({ items })) items.push({ id: "category", label: "業種", type: "select", value: info.category });
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
     historyUpdate("visits", v, ["items"], { items }, "業種の自動入力");
-    toast(`業種を「${info.category}」に入れました`);
+    toast(`業種を「${info.category}」に入れました${info.categoryGuess ? "（推定です。違うときは「編集」で直してください）" : ""}`);
   } catch (err) { showBanner(err, "業種の自動入力"); fb.disabled = false; fb.textContent = label; }
 });
 $("#visitList").addEventListener("click", (e) => {

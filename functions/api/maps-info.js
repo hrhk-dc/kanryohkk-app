@@ -29,7 +29,7 @@ async function handle(req) {
     const notes = [];
     const cache = typeof caches !== "undefined" ? caches.default : null;
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    const out = { name: info.name || "", lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", category: "", categoryDetail: "", categoryRaw: "", categorySource: "", phone: "", hours: "", website: "", insta: "" };
+    const out = { name: info.name || "", lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", category: "", categoryDetail: "", categoryGuess: false, categoryRaw: "", categorySource: "", phone: "", hours: "", website: "", insta: "" };
 
     // 1) 座標がないリンク（検索の形・?q=店名 など）は、店名から場所を探す（OpenStreetMap の Nominatim）。
     //    「店名 住所」の形のこともあるので、全体 → 最初の2語 の順に試す。見つかった場所は目安なので、その旨を知らせる
@@ -86,14 +86,15 @@ async function handle(req) {
       const c = industryOfLookup(shop, out.name);
       out.category = c.category;
       out.categoryDetail = c.detail;
-      out.categorySource = c.source ? (c.detail ? `${c.source}：${c.detail}` : c.source) : "";
+      out.categorySource = c.detail ? `${c.source}：${c.detail}` : c.source;
+      out.categoryGuess = c.guess;
     } else {
       notes.push("リンクに場所（座標）がありませんでした");
       const c = industryOfLookup(null, out.name);
       out.category = c.category;
       out.categorySource = c.source;
+      out.categoryGuess = c.guess;
     }
-    if (!out.category) notes.push("業種は決まりませんでした（業種を手で選んでください）");
 
     out.area = [out.prefecture, out.city, out.ward].filter(Boolean).join("");
     if (!out.address && out.area) out.address = out.area + (out.town || "");
