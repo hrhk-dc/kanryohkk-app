@@ -481,7 +481,6 @@
     const tab = (on, attrs, label, n = 0) => `<button class="gtab${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${n ? `<span class="genre-n">${n}</span>` : ''}</button>`;
     const countOf = (g) => g.items.filter((i) => sel.has(i)).length;
     const tabs = [
-      tab(state.category === 'all' && genreOpen === null, 'data-act="gt-all"', '全て'),
       tab(genreOpen === food.name, `data-act="gt-genre" data-name="${esc(food.name)}"`, food.name, countOf(food)),
       ...rest.map((g) => tab(genreOpen === g.name, `data-act="gt-genre" data-name="${esc(g.name)}"`, g.name, countOf(g))),
     ].join('');
@@ -1334,11 +1333,10 @@
     'go-search': () => go('search'),
     'go-list': () => go('list'),
     'p-sort': (el) => { state.pSort = el.dataset.v; renderProposal(); },
-    'gt-all': () => { state.category = 'all'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
     // 大タブ（ジャンル）：開く・閉じる。飲食店は「飲食店だけ」の検索区分にもなる（3択の飲食店を兼ねる）。ほかの大タブは検索の区分を変えない
     'gt-genre': (el) => {
       const n = el.dataset.name;
-      if (genreOpen === n) genreOpen = null;   // 閉じるだけ（区分は変えない）
+      if (genreOpen === n) { genreOpen = null; if (!state.pIndustries.size) state.category = 'all'; }   // 閉じる（選びがなければ、区分は「全て」に戻す）
       else { genreOpen = n; state.category = n === GENRE_GROUPS[0].name ? 'food' : 'other'; }   // 開くと、その区分（飲食店の子は飲食店、ほかは飲食店以外）
       renderInd();
     },
@@ -1348,6 +1346,7 @@
       const every = GENRE_GROUPS.flatMap((g) => g.items);
       const allOn = every.every((i) => state.pIndustries.has(i));
       state.pIndustries = allOn ? new Set() : new Set(every);
+      state.category = 'all';   // 全部（全て）を選んだ・外した＝区分は「全て」
       renderInd();
     },
     'gt-all-kids': () => {
@@ -1357,7 +1356,7 @@
       open.items.forEach((i) => (allOn ? state.pIndustries.delete(i) : state.pIndustries.add(i)));
       renderInd();
     },
-    'gt-clear': () => { state.pIndustries = new Set(); renderInd(); },
+    'gt-clear': () => { state.pIndustries = new Set(); state.category = 'all'; renderInd(); },
     'p-ind': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderProposal(); },
     'open-only': () => { state.openOnly = !state.openOnly; renderProposal(); },
     'p-expand': (el) => {

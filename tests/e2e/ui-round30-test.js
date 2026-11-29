@@ -71,7 +71,7 @@ const wait = (page, ms) => page.waitForTimeout(ms);
         allInd: !!document.querySelector('#allInd') || !!root.querySelector('#allInd'),
       };
     });
-    ok('業種の大タブの最初は「全て」「飲食店」（「飲食店以外」のタブはない）', ind.labels.join('/') === '全て/飲食店', JSON.stringify(ind.labels));
+    ok('業種の大タブの最初は「飲食店」「美容・理容」（「全て」のタブはない）', ind.labels.join('/') === '飲食店/美容・理容', JSON.stringify(ind.labels));
     ok('細かい業種のチップと「全て」ボタンは、3択の外にはない（ジャンルは折りたたみの中だけ）', ind.chips === 0 && !ind.allInd, JSON.stringify(ind));
 
     // 2) 飲食店を選んで検索 → 最初は20件まで（1ページ目だけ）

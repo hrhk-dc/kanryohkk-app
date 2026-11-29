@@ -58,7 +58,7 @@ const SHOPS = [
     const searched = calls;
 
     // 1) 全て：最初は絞りなし（全部）。全てが選ばれて見える
-    ok('最初は「全て」が選ばれている（絞りなし）', (await onTab()) === '全て', await onTab());
+    ok('最初はどの大タブも選ばれていない（絞りなし）', (await onTab()) === '', await onTab());
 
     // 2) 飲食店：検索し直さず、飲食店の店だけになる
     await pressTab('.gtab[data-name="飲食店"]'); await wait(page, 300);
@@ -68,14 +68,14 @@ const SHOPS = [
 
     // 3) 全て：また全部に戻る（検索し直さない）
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click()); await wait(page, 400);
-    await pressTab('.gtab[data-act="gt-all"]'); await wait(page, 300);
+    await pressTab('.gtab[data-name="飲食店"]'); await wait(page, 300);   // 開いた飲食店を閉じる（選びがなければ、区分は「全て」に戻る）
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="proposal"]')?.click()); await wait(page, 500);
     ok('全てを選ぶと、全部の店に戻る（4件）', (await shown()).length === 4, (await shown()).join(','));
     ok('全てを選んでも、検索し直さない', calls === searched, `${searched}→${calls}`);
 
     // 4) 「飲食店以外」のタブはない（大タブは「全て」と各ジャンルだけ）
     const tabNames = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.gtabs .gtab')].map((t) => t.textContent.trim().replace(/\d+$/, '')));
-    ok('大タブに「飲食店以外」はない（全て・各ジャンルだけ）', tabNames[0] === '全て' && !tabNames.includes('飲食店以外'), tabNames.slice(0, 4).join('/'));
+    ok('大タブに「全て」も「飲食店以外」もない（7つのジャンルだけ）', tabNames[0] === '飲食店' && !tabNames.includes('全て') && !tabNames.includes('飲食店以外'), tabNames.slice(0, 4).join('/'));
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click()); await wait(page, 400);
 
     // 5) 子ジャンルの「この中を全部選択」：美容院の子を全部選ぶ → 美容の店だけ。ボタンは「この中を全部外す」に変わり、もう一度で外れる

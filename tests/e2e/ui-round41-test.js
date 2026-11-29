@@ -54,7 +54,7 @@ const SHOPS = [
 
     // 1) 大きなジャンルは12、この順
     const big = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.gtabs .gtab')].map((b) => (b.firstChild.textContent || '').trim()));
-    ok('業種の大タブ：全て、7つの大きなジャンル（この順）', big.join('/') === '全て/飲食店/美容・理容/整体・整骨院/アパレル/住まい・建築/教室・スクール/その他', big.join('/'));
+    ok('業種の大タブ：7つの大きなジャンル（この順。「全て」のタブはない）', big.join('/') === '飲食店/美容・理容/整体・整骨院/アパレル/住まい・建築/教室・スクール/その他', big.join('/'));
     ok('大きなジャンルを押す前は、細かいジャンルは出ない', (await sr(() => !document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids'))) === true);
 
     // 2) 美容院を押すと、その子ジャンルだけが出る

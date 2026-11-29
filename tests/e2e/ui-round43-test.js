@@ -56,7 +56,7 @@ const SHOPS = [
       const cs = getComputedStyle(t);
       return { overflowX: cs.overflowX, scrollW: t.scrollWidth, clientW: t.clientWidth, tabs: t.querySelectorAll('.gtab').length, sel: !!document.getElementById('mlHost').shadowRoot.querySelector('.gtabs .gtab.on') };
     });
-    ok('大タブは横スクロール（はみ出す分は横へ）', row.overflowX === 'auto' && row.scrollW > row.clientW && row.tabs === 8, JSON.stringify(row));
+    ok('大タブは横スクロール（はみ出す分は横へ）', row.overflowX === 'auto' && row.scrollW > row.clientW && row.tabs === 7, JSON.stringify(row));
 
     // 2) 美容院を押すと、子ジャンルの小タブが出る（この中を全部選択のボタンも）
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容・理容"]').click());
