@@ -477,28 +477,35 @@
     el.innerHTML = `${calToggleHTML('search', state.date)}${quickDates(state.date, 'search-date')}${CAL_OPEN.search ? calHTML('search', state.date, 'search-date') : ''}`;
   }
 
-  let genreOpen = null;    // 開いている大きなジャンル（押すと、その子ジャンルが出る）
-  // 業種は3択（飲食店・飲食店以外・全て）。その下で、大きなジャンルから子ジャンルを選ぶ（取得した結果から絞る）
+  let genreOpen = null;    // 開いている大タブ（押すと、その子ジャンルの小タブが出る）
+  // 業種：横にスクロールする大タブ（全て・飲食店・飲食店以外・美容院…）。大タブを選ぶと、その下に子ジャンルの小タブが出る
   function renderInd() {
     const hint = { food: '飲食店だけを探します', other: '飲食店以外を探します', all: '飲食店と、それ以外の店を探します' }[state.category];
     const sel = state.pIndustries;
-    const big = GENRE_GROUPS.map((g) => {
-      const n = g.items.filter((i) => sel.has(i)).length;
-      return `<button class="chip genre-big${genreOpen === g.name ? ' on' : ''}" data-act="s-big" data-name="${esc(g.name)}" aria-expanded="${genreOpen === g.name}">${esc(g.name)}${n ? `<span class="genre-n">${n}</span>` : ''}</button>`;
-    }).join('');
+    const food = GENRE_GROUPS[0], rest = GENRE_GROUPS.slice(1);
+    const tab = (on, attrs, label, n = 0) => `<button class="gtab${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${n ? `<span class="genre-n">${n}</span>` : ''}</button>`;
+    const countOf = (g) => g.items.filter((i) => sel.has(i)).length;
+    const tabs = [
+      tab(state.category === 'all' && genreOpen === null, 'data-act="gt-all"', '全て'),
+      tab(genreOpen === food.name, `data-act="gt-genre" data-name="${esc(food.name)}"`, food.name, countOf(food)),
+      tab(state.category === 'other' && genreOpen === null, 'data-act="gt-other"', '飲食店以外'),
+      ...rest.map((g) => tab(genreOpen === g.name, `data-act="gt-genre" data-name="${esc(g.name)}"`, g.name, countOf(g))),
+    ].join('');
     const open = GENRE_GROUPS.find((g) => g.name === genreOpen);
-    const kids = open ? `<div class="genre-list genre-kids" role="group" aria-label="${esc(open.name)}の細かいジャンル">${open.items.map((n) => `<button class="chip${sel.has(n) ? ' on' : ''}" data-act="s-genre" data-name="${esc(n)}" aria-pressed="${sel.has(n)}">${esc(n)}</button>`).join('')}</div>` : '';
+    let kids = '';
+    if (open) {
+      const allOn = open.items.every((i) => sel.has(i));
+      kids = `<div class="kids-head"><span class="genre-sum">${esc(open.name)}の細かいジャンル</span><button class="btn small" data-act="gt-all-kids">${allOn ? 'まとめて外す' : 'まとめて選択'}</button></div>
+        <div class="genre-kids" role="group" aria-label="${esc(open.name)}の細かいジャンル">${open.items.map((n) => `<button class="chip${sel.has(n) ? ' on' : ''}" data-act="gt-kid" data-name="${esc(n)}" aria-pressed="${sel.has(n)}">${esc(n)}</button>`).join('')}</div>`;
+    }
+    const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span><button class="btn small" data-act="gt-clear">ジャンルを全部外す</button></div>` : '';
     $('#s-ind').innerHTML = `
-      <div class="seg three" role="tablist">${CATS.map(([k, l]) =>
-        `<button class="${state.category === k ? 'on' : ''}" data-act="cat" data-v="${k}" role="tab" aria-selected="${state.category === k}">${l}</button>`).join('')}</div>
+      <div class="gtabs" role="tablist" aria-label="業種">${tabs}</div>
       <p class="hint">${hint}</p>
-      <p class="genre-head">業種の大きなジャンル<span class="genre-sum">${sel.size ? `${sel.size}件 選択中` : 'すべて'}</span></p>
-      <div class="genre-list genre-bigs">${big}</div>
       ${kids}
-      <p class="hint">選んだジャンルは、取得した結果の中から絞ります（検索はし直しません）。</p>
-      ${sel.size ? `<div class="stack-row"><button class="btn small" data-act="s-genre-clear">ジャンルを全部外す</button></div>` : ''}`;
+      ${picked}
+      <p class="hint">選んだジャンルは、取得した結果の中から絞ります（検索はし直しません）。</p>`;
   }
-
 
   // ---------- 提案リスト ----------
   function visibleList() {
@@ -1298,16 +1305,25 @@
     'p-view': (el) => { state.pView = el.dataset.v; state.pSort = state.pView === 'map' ? 'route' : 'rec'; saveUiSoon(); renderProposal(); },
     'map-full': () => openFullMap(),
     'map-pick': (el) => selectShop(el.dataset.id, true),
-    cat: (el) => { if (CATS.some(([k]) => k === el.dataset.v)) { state.category = el.dataset.v; renderInd(); } },
     'more-results': () => loadMore(),
     'block-list': openBlockList,
     'run-search': runSearch,
     'go-search': () => go('search'),
     'go-list': () => go('list'),
     'p-sort': (el) => { state.pSort = el.dataset.v; renderProposal(); },
-    's-big': (el) => { const n = el.dataset.name; genreOpen = genreOpen === n ? null : n; renderInd(); },
-    's-genre': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderInd(); },
-    's-genre-clear': () => { state.pIndustries = new Set(); renderInd(); },
+    'gt-all': () => { state.category = 'all'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
+    'gt-other': () => { state.category = 'other'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
+    // 大タブ（ジャンル）：開く・閉じるだけ。選んだジャンルは、ほかの大タブを選んでも残す（検索の区分は変えない＝検索はし直さない）
+    'gt-genre': (el) => { const n = el.dataset.name; genreOpen = genreOpen === n ? null : n; renderInd(); },
+    'gt-kid': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderInd(); },
+    'gt-all-kids': () => {
+      const open = GENRE_GROUPS.find((g) => g.name === genreOpen);
+      if (!open) return;
+      const allOn = open.items.every((i) => state.pIndustries.has(i));
+      open.items.forEach((i) => (allOn ? state.pIndustries.delete(i) : state.pIndustries.add(i)));
+      renderInd();
+    },
+    'gt-clear': () => { state.pIndustries = new Set(); renderInd(); },
     'p-ind': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderProposal(); },
     'open-only': () => { state.openOnly = !state.openOnly; renderProposal(); },
     'p-expand': (el) => {

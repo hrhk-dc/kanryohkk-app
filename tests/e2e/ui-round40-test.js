@@ -79,7 +79,7 @@ const SHOPS = [
     const before = calls;
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click());
     await wait(page, 500);
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-big[data-name="飲食店"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="飲食店"]').click());
     await wait(page, 300);
     const openNow = await sr(() => !!document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids'));
     ok('検索画面の大きなジャンルを押すと、その細かいジャンルが出る', openNow === true, String(openNow));
@@ -101,7 +101,7 @@ const SHOPS = [
     // 4) ジャンルを全部外すと、4件に戻る（追加の検索はしない）
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click());
     await wait(page, 500);
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="s-genre-clear"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-clear"]').click());
     await wait(page, 300);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="run-search"]').click());
     await wait(page, 800);
