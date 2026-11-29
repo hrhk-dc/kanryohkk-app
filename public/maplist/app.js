@@ -88,9 +88,11 @@
   const UNKNOWN_HOURS = '時間不明';
   const hasHoursData = (s) => Object.values(s.hours || {}).some((t) => has(t) && t !== UNKNOWN_HOURS);
   // 候補に出してよい店：ウェブサイトのある店・チェーン店は出さない（どの経路から来ても、ここで外す）
-  const keepable = (s) => !s.website && !s.brand;
+  // 名前がチェーン（lib/chain-list.js と同じ一覧。public/maplist/chain-list.js が読み込まれている）
+  const isChainName = (name) => !!(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(name));
+  const keepable = (s) => !s.website && !s.brand && !isChainName(s.name);
   // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
-  const POOL_VER = 'v6';
+  const POOL_VER = 'v8';
   function itemHas(s, k) {
     if (k === 'hours') return hasHoursData(s);
     if (k === 'address') return has(s.address);
