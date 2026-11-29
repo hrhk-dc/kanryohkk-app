@@ -1684,7 +1684,14 @@ function applyLookup(row, info, overwrite = false) {
     const label = formats.visit.find((f) => f.id === id)?.label || "";
     // 管理者が追加した項目でも、名前で判断して入れる
     const key = LOOKUP_MAP[id] || autoKeyByLabel(label, el.type);
-    if (key && info[key] && (overwrite || !el.value)) { el.value = info[key]; n++; }
+    let val = key ? info[key] : "";
+    // 選択式（業種など）は、選択肢にある値だけ入る（ない値を入れると、黙って空のままになる）。
+    // 選択肢に無い名前（細かいジャンルなど）は、大きなくくりに直す。直せなければ入れない
+    if (val && el.tagName === "SELECT" && ![...el.options].some((o) => o.value === val)) {
+      const c = classifyIndustry(val, info.name || "");
+      val = [...el.options].some((o) => o.value === c) ? c : "";
+    }
+    if (key && val && (overwrite || !el.value)) { el.value = val; n++; }
   });
   updateRowSummary(row);
   return n;
@@ -3271,7 +3278,8 @@ function buildShopItems(s) {
   return [
     { id: "shopName", label: "店舗名", type: "text", value: s.name || "" },
     { id: "mapsUrl", label: "GoogleマップのURL", type: "maps", value: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name || ""} ${s.address || ""}`.trim())}` }, // 店の id は OpenStreetMap のもの（osm:node/…）で、Google の場所IDではない。マップリストの「Map URLコピー」と同じ、店名＋住所の検索
-    { id: "category", label: "業種", type: "select", value: s.industry || "" },
+    // 業種欄の選択肢（飲食店・美容院…の7つ）に合う値にする。細かいジャンル（寿司・割烹 など）は ml_shop の中に残る
+    { id: "category", label: "業種", type: "select", value: s.industry ? classifyIndustry(s.industry, s.name || "") : classifyIndustry("", s.name || "") },
     { id: "address", label: "住所", type: "text", value: s.address || "" },
     { id: "hours", label: "営業時間", type: "textarea", value: hoursText(s.hours) },
     { id: "ml_placeId", label: "マップリストID", type: "text", value: String(s.id) },
