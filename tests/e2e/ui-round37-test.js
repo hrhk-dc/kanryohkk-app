@@ -80,10 +80,9 @@ const OSM_SHOPS = [
     });
     ok('提案：3店すべて出る（評価・口コミ・価格帯のデータが無くても壊れない）', cards.length === 3, cards.map((c) => c.name).join(','));
     const byName = Object.fromEntries(cards.map((c) => [c.name, c]));
-    ok('点数：全部そろった店は 10.0', byName['テスト食堂A']?.overall === '10.0', byName['テスト食堂A']?.overall);
-    ok('点数：営業時間も連絡先も無い店は 6.0（ない項目は1点）', byName['テスト喫茶B']?.overall === '6.0', byName['テスト喫茶B']?.overall);
-    ok('点数：一部だけそろった店は 8.0', byName['テスト店C']?.overall === '8.0', byName['テスト店C']?.overall);
-    ok('並び：おすすめ順で、点数の高い順（10.0・8.0・6.0）', cards.map((c) => c.overall).join('/') === '10.0/8.0/6.0', cards.map((c) => c.overall).join('/'));
+    // 評価の点数（○/10）は画面に出さない。並びは、内部の点数の高い順（食堂A 10 → 店C 8 → 喫茶B 6）のまま
+    ok('点数は画面に出ない（○/10 の表示がない）', cards.every((c) => c.overall === undefined), cards.map((c) => c.overall).join('/'));
+    ok('並び：おすすめ順（内部の点数の高い順）で、食堂A・店C・喫茶B', cards.map((c) => c.name).join('/') === 'テスト食堂A/テスト店C/テスト喫茶B', cards.map((c) => c.name).join('/'));
     ok('カードに、4項目（営業時間・住所・業種・連絡先）の表示はない（点数の数字だけ出す）', cards.every((c) => c.items.length === 0), cards[0]?.items.join('/'));
     const bad = cards.filter((c) => /評価|口コミ|価格帯|チェーン|サイトなし/.test(c.text));
     ok('店カードに、評価・口コミ・価格帯・Google前提の表記がない', bad.length === 0, bad.map((c) => c.name).join(','));
@@ -91,19 +90,12 @@ const OSM_SHOPS = [
     ok('理由：評価や口コミに触れない', cards.every((c) => c.reasons.every((r) => !/評価|口コミ|価格|無い/.test(r))), JSON.stringify(cards.map((c) => c.reasons)));
     ok('理由：「住所がはっきり」などの一般的な理由は出ない（店ならではの特徴だけ）', cards.every((c) => c.reasons.every((r) => !/住所がはっきり|営業時間が分かって|電話番号が分かって|近く/.test(r))), JSON.stringify(cards.map((c) => c.reasons)));
 
-    // 3) 点数の詳細：項目ごとの表は出ない（総合の説明だけ）
-    await page.evaluate(() => {
+    // 3) 点数の詳細も出ない（押せる点数のボタンも、決め方の説明もない）
+    const scoreUi = await page.evaluate(() => {
       const sr = document.getElementById('mlHost').shadowRoot;
-      const card = [...sr.querySelectorAll('#pList .shop')].find((c) => c.querySelector('.shop-name').textContent.includes('テスト喫茶B'));
-      card.querySelector('.overall').click();
+      return { buttons: sr.querySelectorAll('#pList .overall').length, detail: sr.querySelectorAll('#pList .detail').length };
     });
-    await wait(page, 300);
-    const detail = await page.evaluate(() => {
-      const sr = document.getElementById('mlHost').shadowRoot;
-      const d = sr.querySelector('.detail');
-      return d ? d.textContent : '';
-    });
-    ok('点数の詳細は、決め方の説明だけ（項目ごとの表・評価の文字はない）', detail.includes('おすすめ点の決め方') && !/評価|口コミ|価格帯|営業時間のデータ|点／5点/.test(detail), detail.slice(0, 120));
+    ok('点数のボタン・決め方の説明は、画面にない', scoreUi.buttons === 0 && scoreUi.detail === 0, JSON.stringify(scoreUi));
 
     // 4) 並び替え「近い順」も動く
     await page.evaluate(() => document.querySelector('#mlSortBar [data-ml-sort="dist"]').click());
