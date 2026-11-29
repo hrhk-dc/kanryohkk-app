@@ -90,7 +90,7 @@
   // 候補に出してよい店：ウェブサイトのある店・チェーン店は出さない（どの経路から来ても、ここで外す）
   const keepable = (s) => !s.website && !s.brand;
   // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
-  const POOL_VER = 'v4';
+  const POOL_VER = 'v5';
   function itemHas(s, k) {
     if (k === 'hours') return hasHoursData(s);
     if (k === 'address') return has(s.address);
