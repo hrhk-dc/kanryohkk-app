@@ -1,14 +1,12 @@
 // Googleマップのリンクから店舗の情報を読み取る（Cloudflare Pages Functions：GET /api/maps-info?url=…）
 // データは OpenStreetMap（座標の住所：Nominatim、店のタグ：Overpass）。Google は呼ばない。
 //
-// 注意：Googleの短縮リンク（maps.app.goo.gl・goo.gl）は、中身を調べるのにGoogleへの接続が要るため読めない。
-//   「共有」→「リンクをコピー」で出る長いURL（座標や店名を含むもの）だけ読める。
+// 短縮リンク（maps.app.goo.gl・goo.gl/maps）は、Googleのリダイレクトをたどって長いURLにしてから読む（lib/maps-url.js）。
+//   長いURLは、通信せずそのまま読む。
 import { overpassQuery, overpassFetch, shopsOfElements, hoursText } from "../../lib/osm.js";
+import { expandMapsUrl, isMapsUrl } from "../../lib/maps-url.js";
 import { reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
-
-const SHORT = /^(maps\.app\.goo\.gl|goo\.gl)$/i;
-const ALLOWED = /^((www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)$/i;
 
 // Googleマップの長いURLから、店名・座標・店舗IDを取り出す（通信はしない）
 export function parseMapsUrl(u) {
@@ -45,14 +43,16 @@ async function handle(req) {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
   const hits = [];
   try {
-    const link = new URL(req.url).searchParams.get("url") || "";
-    let host = "";
-    try { host = new URL(link).hostname; } catch { /* 下で判定 */ }
-    if (!ALLOWED.test(host) && !SHORT.test(host)) {
+    const given = new URL(req.url).searchParams.get("url") || "";
+    if (!isMapsUrl(given)) {
       return new Response(JSON.stringify({ ok: false, error: "GoogleマップのURLではありません" }), { status: 400, headers });
     }
-    if (SHORT.test(host)) {
-      return new Response(JSON.stringify({ ok: false, finalUrl: link, notes: [], error: "短縮リンク（maps.app.goo.gl）は読めません。Googleマップで「共有」→「リンクをコピー」を押し、出てきた長いURLを貼ってください" }), { status: 200, headers });
+    // 短縮URL（maps.app.goo.gl など）は、リダイレクトをたどって長いURLにしてから読む。長いURLはそのまま
+    let link = given;
+    try {
+      link = (await expandMapsUrl(given)).url;
+    } catch (e) {
+      return new Response(JSON.stringify({ ok: false, finalUrl: given, notes: [], error: e.message }), { status: 200, headers });
     }
 
     const info = parseMapsUrl(link);
