@@ -80,16 +80,16 @@ const SHOPS = [
 
     // 5) 子ジャンルの「この中を全部選択」：美容院の子を全部選ぶ → 美容の店だけ。ボタンは「この中を全部外す」に変わり、もう一度で外れる
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click()); await wait(page, 400);
-    await pressTab('.gtab[data-name="美容院"]'); await wait(page, 300);
+    await pressTab('.gtab[data-name="美容・理容"]'); await wait(page, 300);
     const btn0 = await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]')?.textContent.trim() || '');
     ok('子ジャンルの「この中を全部選択」ボタンが出る', btn0 === 'この中を全部選択', btn0);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').click()); await wait(page, 300);
     const btn1 = await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').textContent.trim());
     const onKids = await sr(() => document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip.on').length);
-    ok('「この中を全部選択」で、子ジャンルが全部選ばれる（美容院の3つ）', onKids === 3, String(onKids));
+    ok('「この中を全部選択」で、子ジャンルが全部選ばれる（美容・理容の4つ）', onKids === 4, String(onKids));
     ok('ボタンの文字は「この中を全部外す」に変わる', btn1 === 'この中を全部外す', btn1);
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="proposal"]')?.click()); await wait(page, 500);
-    ok('美容院の子を全部選ぶと、美容の店だけ（ヘアA・ネイルD）', (await shown()).join(',') === 'ネイルD,ヘアA', (await shown()).join(','));
+    ok('美容・理容の子を全部選ぶと、美容・理容の店だけ（ヘアA・ネイルD・理容C）', (await shown()).join(',') === 'ネイルD,ヘアA,理容C', (await shown()).join(','));
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click()); await wait(page, 400);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').click()); await wait(page, 300);
     const onAfter = await sr(() => document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip.on').length);
