@@ -74,7 +74,6 @@ const FORMATS = {
       { id: "hours", label: "営業時間", type: "textarea", required: false, auto: true },
       { id: "address", label: "住所", type: "text", required: false, auto: true },
       { id: "phone", label: "電話番号", type: "tel", required: false, auto: true },
-      { id: "rating", label: "Googleの評価", type: "text", required: false, auto: true },
       { id: "website", label: "ホームページ", type: "url", required: false, auto: true },
       { id: "personName", label: "担当者名", type: "text", required: false },
       { id: "visitTime", label: "訪問予定時刻", type: "time", required: false },
@@ -747,6 +746,9 @@ function normalizeFormat(key) {
     const at = formats.report.findIndex((f) => f.id === "wealth");
     formats.report.splice(at >= 0 ? at + 1 : formats.report.length, 0, clone(FORMATS.report.fields.find((f) => f.id === "explainTime")));
   }
+  if (key === "visit") { // 「Googleの評価」は、今は Google を呼ばず常に空なので、保存済みのフォーマットからも外す（入れ済みの値は訪問の中に残る）
+    formats.visit = formats.visit.filter((f) => f.id !== "rating");
+  }
   if (key === "visit") { // 業種は「飲食店・美容院…」から選ぶ形に
     const c = formats.visit.find((f) => f.id === "category" || /^業種$/.test(f.label || ""));
     if (c) { c.type = "select"; c.options = [...INDUSTRIES]; }
@@ -1106,7 +1108,7 @@ function fieldInput(f, value = "") {
       return `<select ${attrs}><option value="">選択してください</option>${opts}</select>`;
     }
     case "url": return `<input type="url" ${attrs} placeholder="https://..." value="${esc(value)}">`;
-    case "maps": return `<input type="url" ${attrs} placeholder="https://maps.app.goo.gl/..." value="${esc(value)}">
+    case "maps": return `<input type="url" ${attrs} placeholder="https://www.google.com/maps/place/…" value="${esc(value)}">
       <div class="btn-row">
         <button class="btn small" type="button" data-copy-field="url">URLをコピー</button>
       </div>`;
@@ -1202,7 +1204,7 @@ function validateItems(fields, items, prefix = "") {
     const v = items.find((i) => i.id === f.id)?.value || "";
     if (f.required && !v) return `${prefix}「${f.label}」を入力してください。`;
     if (f.type === "url" && v && !/^https?:\/\//i.test(v)) return `${prefix}「${f.label}」は https:// から始まるURLを入力してください。`;
-    if (f.type === "maps" && v && !MAPS_REGEX.test(v)) return `${prefix}「${f.label}」はGoogleマップのURL（maps.app.goo.gl または google.com/maps）を貼り付けてください。`;
+    if (f.type === "maps" && v && !MAPS_REGEX.test(v)) return `${prefix}「${f.label}」はGoogleマップの長いURL（https://www.google.com/maps/… で始まるもの）を貼り付けてください。`;
   }
   return "";
 }
@@ -1674,7 +1676,7 @@ async function mapsLookup(url) {
   return j;
 }
 // 読み取った値を、その行の「空欄」にだけ入れる（入力済みは上書きしない）
-const LOOKUP_MAP = { shopName: "name", prefecture: "prefecture", city: "city", ward: "ward", area: "area", address: "address", category: "category", phone: "phone", hours: "hours", rating: "rating", website: "website" };
+const LOOKUP_MAP = { shopName: "name", prefecture: "prefecture", city: "city", ward: "ward", area: "area", address: "address", category: "category", phone: "phone", hours: "hours", website: "website" };
 function applyLookup(row, info, overwrite = false) {
   let n = 0;
   row.querySelectorAll("[data-field-id]").forEach((el) => {
@@ -3271,7 +3273,6 @@ function buildShopItems(s) {
     { id: "category", label: "業種", type: "select", value: s.industry || "" },
     { id: "address", label: "住所", type: "text", value: s.address || "" },
     { id: "hours", label: "営業時間", type: "textarea", value: hoursText(s.hours) },
-    { id: "rating", label: "Googleの評価", type: "text", value: s.rating ? String(s.rating) : "" },
     { id: "ml_placeId", label: "マップリストID", type: "text", value: String(s.id) },
     { id: "ml_shop", label: "マップリストの店情報", type: "text", value: JSON.stringify(s) },
   ];
