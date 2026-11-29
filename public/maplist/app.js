@@ -1313,8 +1313,8 @@
     'p-sort': (el) => { state.pSort = el.dataset.v; renderProposal(); },
     'gt-all': () => { state.category = 'all'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
     'gt-other': () => { state.category = 'other'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
-    // 大タブ（ジャンル）：開く・閉じるだけ。選んだジャンルは、ほかの大タブを選んでも残す（検索の区分は変えない＝検索はし直さない）
-    'gt-genre': (el) => { const n = el.dataset.name; genreOpen = genreOpen === n ? null : n; renderInd(); },
+    // 大タブ（ジャンル）：開く・閉じる。飲食店は「飲食店だけ」の検索区分にもなる（3択の飲食店を兼ねる）。ほかの大タブは検索の区分を変えない
+    'gt-genre': (el) => { const n = el.dataset.name; if (n === GENRE_GROUPS[0].name) state.category = 'food'; genreOpen = genreOpen === n ? null : n; renderInd(); },
     'gt-kid': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderInd(); },
     'gt-all-kids': () => {
       const open = GENRE_GROUPS.find((g) => g.name === genreOpen);
