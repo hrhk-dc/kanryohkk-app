@@ -56,16 +56,16 @@ const SHOPS = [
       const cs = getComputedStyle(t);
       return { overflowX: cs.overflowX, scrollW: t.scrollWidth, clientW: t.clientWidth, tabs: t.querySelectorAll('.gtab').length, sel: !!document.getElementById('mlHost').shadowRoot.querySelector('.gtabs .gtab.on') };
     });
-    ok('大タブは横スクロール（はみ出す分は横へ）', row.overflowX === 'auto' && row.scrollW > row.clientW && row.tabs === 13, JSON.stringify(row));
+    ok('大タブは横スクロール（はみ出す分は横へ）', row.overflowX === 'auto' && row.scrollW > row.clientW && row.tabs === 8, JSON.stringify(row));
 
     // 2) 美容院を押すと、子ジャンルの小タブが出る（この中を全部選択のボタンも）
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容院"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容・理容"]').click());
     await wait(page, 300);
     const kids = await sr(() => {
       const r = document.getElementById('mlHost').shadowRoot;
       return { kids: [...r.querySelectorAll('.genre-kids .chip')].map((c) => c.dataset.name), btn: r.querySelector('[data-act="gt-all-kids"]')?.textContent.trim() || '' };
     });
-    ok('美容院の子ジャンルが小タブで出る（3つ）', kids.kids.join('/') === '美容室（ヘア）/ネイル・まつげ/エステ・脱毛', kids.kids.join('/'));
+    ok('美容・理容の子ジャンルが小タブで出る（4つ）', kids.kids.join('/') === '美容室（ヘア）/ネイル・まつげ/エステ・脱毛/理容室・バーバー', kids.kids.join('/'));
     ok('「この中を全部選択」のボタンが出る', kids.btn === 'この中を全部選択', kids.btn);
 
     // 3) この中を全部選択：子ジャンルが全部選ばれる → 数の印・ボタンの文字が変わる → もう一度で外れる
@@ -73,9 +73,9 @@ const SHOPS = [
     await wait(page, 300);
     const all1 = await sr(() => {
       const r = document.getElementById('mlHost').shadowRoot;
-      return { on: [...r.querySelectorAll('.genre-kids .chip.on')].length, badge: r.querySelector('.gtab[data-name="美容院"] .genre-n')?.textContent, btn: r.querySelector('[data-act="gt-all-kids"]').textContent.trim() };
+      return { on: [...r.querySelectorAll('.genre-kids .chip.on')].length, badge: r.querySelector('.gtab[data-name="美容・理容"] .genre-n')?.textContent, btn: r.querySelector('[data-act="gt-all-kids"]').textContent.trim() };
     });
-    ok('この中を全部選択で、子ジャンル3つが全部選ばれる（美容院の数は3）', all1.on === 3 && all1.badge === '3', JSON.stringify(all1));
+    ok('この中を全部選択で、子ジャンル4つが全部選ばれる（美容・理容の数は4）', all1.on === 4 && all1.badge === '4', JSON.stringify(all1));
     ok('ボタンの文字は「この中を全部外す」に変わる', all1.btn === 'この中を全部外す', all1.btn);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').click());
     await wait(page, 300);
@@ -98,12 +98,12 @@ const SHOPS = [
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids [data-name="寿司・割烹"]').click());
     await wait(page, 200);
     const badges = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.gtab .genre-n')].map((n) => n.parentElement.dataset.name + ':' + n.textContent));
-    ok('別の大タブを選んでも、前に選んだ美容の印は残る', badges.includes('美容院:1') && badges.includes('飲食店:1'), badges.join(','));
+    ok('別の大タブを選んでも、前に選んだ美容の印は残る', badges.includes('美容・理容:1') && badges.includes('飲食店:1'), badges.join(','));
 
     // 6) 画面（確認用）：大タブ・子ジャンル・この中を全部選択（検索の画面に戻してから）
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click());
     await wait(page, 500);
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容院"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容・理容"]').click());
     await wait(page, 200);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('#s-ind').scrollIntoView({ block: 'start' }));
     await wait(page, 200);

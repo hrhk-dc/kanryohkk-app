@@ -82,7 +82,7 @@ const SHOPS = [
     ok('もう一度押すと、全部外れて「全てを選択」に戻る', after2.kidsOn === 0 && after2.text === '全てを選択', JSON.stringify(after2));
 
     // 4) 子ジャンルの中のボタンは「この中を全部選択」（開いている大ジャンルの分だけ）
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容院"]').click()); await wait(page, 300);
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容・理容"]').click()); await wait(page, 300);
     const inner = await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]')?.textContent.trim() || '');
     ok('子ジャンルの中のボタンは「この中を全部選択」', inner === 'この中を全部選択', inner);
 
