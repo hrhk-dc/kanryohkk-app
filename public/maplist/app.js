@@ -575,14 +575,9 @@
       : `<div class="empty"><p>条件に合う店がありませんでした。</p><p class="hint">半径を広げるか、条件を変えてもう一度お試しください。</p></div>`) + moreHTML();
   }
 
-  function overallDetail(s) {
-    return `<div class="detail"><p class="detail-title">おすすめ点の決め方</p>
-      <p class="hint">営業時間・住所・業種・連絡先が、どれだけそろっているかで決めています（10点満点）。店の情報は OpenStreetMap から。</p></div>`;
-  }
-
+  // 店のカード：評価の点数（○/10）は出さない。おすすめ順の並びには、内部の点数を使う（画面には出さない）
   function proposalCard(s, rank) {
     const open = isOpenOn(s, state.date);
-    const exp = (k) => state.expanded.has(s.id + ':' + k);
     const inList = inVisit(s.id) || inLater(s.id);
     const banner = s.visited
       ? `<div class="banner">${ic('info')}訪問済みの店です</div>`
@@ -591,10 +586,8 @@
       ${banner}
       <div class="shop-head">
         <span class="rank">${rank}位</span><span class="tag">${esc(s.industry)}</span>
-        <button class="overall${exp('overall') ? ' open' : ''}" data-act="p-expand" data-id="${s.id}" data-k="overall" aria-label="${s.overall.toFixed(1)}点（詳しく見る）"><b>${s.overall.toFixed(1)}</b><small>/ 10</small></button>
       </div>
       <h3 class="shop-name">${esc(s.name)}</h3>
-      ${exp('overall') ? overallDetail(s) : ''}
       ${s.reasons.length ? `<ul class="reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       <p class="meta">${ic('pin')}<span>${esc(s.address)}</span></p>
       <div class="meta-row">
