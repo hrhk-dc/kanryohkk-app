@@ -106,6 +106,14 @@
   // ---------- 訪問NG（vla_blocks） ----------
   // ログイン中：Firestore（vla_blocks）。未ログイン：この端末の中だけに保存する
   const blockOf = (d) => ({ id: d.id, name: d.name || '', reason: d.reason || '', at: d.at || 0 });
+  // Firestore の書類の名前には「/」を使えない。店の id（例：osm:node/123）は「/」を含むので、書類の名前は符号化して作る
+  // 本当の id は書類の中（shopId）にも入れておき、一覧はそれを読む
+  const blockDocId = (id) => encodeURIComponent(String(id));
+  const blockIdOf = (snapDoc) => {
+    const d = snapDoc.data ? snapDoc.data() : {};
+    if (d.shopId) return String(d.shopId);
+    try { return decodeURIComponent(snapDoc.id); } catch (e) { return String(snapDoc.id); }
+  };
 
   function localBlocks() {
     try { const v = JSON.parse(localStorage.getItem(LOCAL_BLOCKS) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
@@ -120,13 +128,16 @@
     let list = [];
     try { list = JSON.parse(localStorage.getItem(LOCAL_BLOCKS) || '[]'); } catch (e) { return; }
     if (!Array.isArray(list) || !list.length) return;
+    let failed = 0;
     for (const b of list) {
-      await f.fsM.setDoc(f.fsM.doc(f.db, BLOCKS, String(b.id)), {
-        name: b.name || '', reason: b.reason || '', at: b.at || Date.now(),
-        createdBy: u.uid, createdByName: u.displayName || '',
-      });
+      try {
+        await f.fsM.setDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(b.id)), {
+          shopId: String(b.id), name: b.name || '', reason: b.reason || '', at: b.at || Date.now(),
+          createdBy: u.uid, createdByName: u.displayName || '',
+        });
+      } catch (e) { failed++; } // 1件の失敗で全体を止めない（失敗した分は端末の中に残す）
     }
-    try { localStorage.removeItem(LOCAL_BLOCKS); } catch (e) { /* 無視 */ }
+    if (!failed) { try { localStorage.removeItem(LOCAL_BLOCKS); } catch (e) { /* 無視 */ } }
   }
 
   async function listBlocks() {
@@ -135,7 +146,7 @@
     if (!u) return localBlocks(); // 未ログインは、この端末の中の一覧
     await migrateLocal(f, u);
     const snap = await f.fsM.getDocs(f.fsM.collection(f.db, BLOCKS));
-    return snap.docs.map((d) => blockOf({ id: d.id, ...d.data() }));
+    return snap.docs.map((d) => blockOf({ ...d.data(), id: blockIdOf(d) }));
   }
 
   // ---------- 公開する関数 ----------
@@ -181,8 +192,8 @@
         list.push({ id: String(block.id), name: block.name || '', reason: block.reason || '', at: block.at || Date.now() });
         return saveLocalBlocks(list);
       }
-      await f.fsM.setDoc(f.fsM.doc(f.db, BLOCKS, String(block.id)), {
-        name: block.name || '', reason: block.reason || '', at: block.at || Date.now(),
+      await f.fsM.setDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(block.id)), {
+        shopId: String(block.id), name: block.name || '', reason: block.reason || '', at: block.at || Date.now(),
         createdBy: u.uid, createdByName: u.displayName || '',
       });
       return listBlocks();
@@ -191,7 +202,7 @@
       const f = await firebase();
       const u = await currentUser();
       if (!u) return saveLocalBlocks(localBlocks().filter((b) => String(b.id) !== String(id)));
-      await f.fsM.deleteDoc(f.fsM.doc(f.db, BLOCKS, String(id)));
+      await f.fsM.deleteDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(id)));
       return listBlocks();
     },
 
