@@ -139,12 +139,17 @@ const wait = (page, ms) => page.waitForTimeout(ms);
     await wait(page, 400);
     const fold2 = await sr(() => {
       const f = document.getElementById('mlHost').shadowRoot.querySelector('#pIndFold');
-      return { open: f.open, chips: f.querySelectorAll('.chip').length };
+      return { open: f.open, chips: f.querySelectorAll('.gtab').length };
     });
-    ok('業種で絞り込み：押すと開いて、業種のチップが並ぶ', fold2.open === true && fold2.chips >= 3, JSON.stringify(fold2));
+    ok('業種で絞り込み：押すと開いて、検索と同じ大タブ（7つ）が並ぶ', fold2.open === true && fold2.chips === 7, JSON.stringify(fold2));
     await page.screenshot({ path: `${SHOTS}/r23-industry-open.png` });
     // 業種を1つ選ぶと、閉じていても名前が出る
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('#pInd .chip[data-name="寿司・割烹"]').click());
+    // 提案の業種は、検索と同じ大タブ→子ジャンル。飲食店を開いてから、寿司を選ぶ
+    await sr(() => {
+      const pi = document.getElementById('mlHost').shadowRoot.querySelector('#pInd');
+      if (!pi.querySelector('.genre-kids')) pi.querySelector('[data-act="gt-genre"][data-name="飲食店"]').click();
+      pi.querySelector('.chip[data-name="寿司・割烹"]').click();
+    });
     await wait(page, 400);
     const picked = await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('#pIndSum').textContent.trim());
     ok('業種で絞り込み：選んだ業種の名前が、閉じた行に小さく出る', picked === '寿司・割烹', picked);
