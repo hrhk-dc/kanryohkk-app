@@ -116,44 +116,48 @@
     return got.length ? `連絡先：${got.join('・')}があります` : '連絡先のデータはありません';
   }
 
-  // 理由の文章：取れている情報だけで作る（無い情報は書かない。評価や口コミには触れない）
-  function reasonDetail(s, k) {
-    if (k === 'hours') return '営業時間が分かっていて、訪問の時間を決めやすいお店です';
-    if (k === 'address') return '住所がはっきりしていて、場所を確かめやすいお店です';
-    if (k === 'industry') return `業種は「${s.industry}」で、話の切り口を決めやすいお店です`;
-    if (has(s.phone)) return '電話番号が分かっていて、訪問の前に連絡ができます';
-    if (has(s.website)) return 'サイトがあり、店の内容を訪問の前に確認できます';
-    return 'SNSで店の様子を、訪問の前に確認できます';
+  // 店ならではの特徴（その店のデータから分かることだけ。0〜3個。無いときは作らない。「近い」などは書かない）
+  // 優先順：専門（料理の種類）→ 毎日営業 → 夜遅く → 朝早く → Instagram。
+  const CUISINE_NAME = { sushi: '寿司', ramen: 'ラーメン', yakitori: '焼き鳥', izakaya: '居酒屋', italian: 'イタリアン', french: 'フレンチ',
+    chinese: '中華', japanese: '和食', korean: '韓国料理', indian: 'インド料理', thai: 'タイ料理', vietnamese: 'ベトナム料理', curry: 'カレー',
+    pizza: 'ピザ', burger: 'ハンバーガー', steak_house: 'ステーキ', udon: 'うどん', soba: 'そば', noodle: '麺類', bakery: 'パン',
+    barbecue: '焼肉', donut: 'ドーナツ' };   // カフェ・喫茶は業種そのものなので、専門には入れない
+  function specialtyOf(s) {
+    const parts = (s.types || []).flatMap((t) => String(t || '').split(';'));
+    const hit = parts.map((p) => CUISINE_NAME[p]).find(Boolean);
+    return hit ? `${hit}を専門にしているお店です` : '';
   }
-
-  // 理由は最大4つ。取れている項目を先に、次に近さ、最後に店の特徴（閉店の遅さ）
-  function buildReasons(s, sub) {
-    const list = KEYS.filter((k) => sub[k] === 5).map((k) => reasonDetail(s, k));
-    if (s.distance <= 1000 && list.length < 4) {
-      const near = s.distance < 300 ? 'すぐ近くにあり' : `現在地から${fmtDist(s.distance)}と近く`;
-      list.push(`${near}、移動の負担が少なく回れます`);
+  function hoursSpan(s) {
+    const opens = [], closes = [];
+    let days = 0;
+    for (const t of Object.values(s.hours || {})) {
+      if (typeof t !== 'string' || !t.trim()) continue;
+      days += 1;
+      const o = t.match(/^\s*(\d{1,2})/), c = t.match(/〜\s*(\d{1,2})/);
+      if (o) opens.push(Number(o[1]));
+      if (c) closes.push(Number(c[1]));
     }
-    for (const f of featureFill(s)) { if (list.length >= 4) break; list.push(f); }
-    if (!list.length) list.push('地図の上で場所が分かっていて、下見がしやすいお店です');
-    return list.slice(0, 4);
+    return { days, earliest: opens.length ? Math.min(...opens) : null, latest: closes.length ? Math.max(...closes) : null };
+  }
+  function featuresOf(s) {
+    const out = [];
+    const sp = specialtyOf(s);
+    if (sp) out.push(sp);
+    const { days, earliest, latest } = hoursSpan(s);
+    if (days === 7) out.push('毎日営業していて、定休日がありません');
+    if (latest != null && latest >= 21) out.push(`${latest}時まで営業していて、夜遅くにも訪問しやすいお店です`);
+    if (earliest != null && earliest <= 8) out.push(`${earliest}時から営業していて、朝早くにも訪問しやすいお店です`);
+    if (s.insta) out.push('Instagramで店の様子を発信しています');
+    return out.slice(0, 3);
   }
 
-  // 店のデータから作る、その店らしい特徴（取れているものだけ）：閉店が遅いか
-  function featureFill(s) {
-    const out = [];
-    const closes = Object.values(s.hours || {})
-      .map((t) => (typeof t === 'string' ? (t.match(/〜\s*(\d{1,2})/) || [])[1] : null))
-      .filter(Boolean).map(Number);
-    const latest = closes.length ? Math.max(...closes) : null;
-    if (latest != null && latest >= 21) out.push(`閉店が${latest}時と遅く、夜の時間帯にも訪問しやすいお店です`);
-    return out;
-  }
+  function buildReasons(s) { return featuresOf(s); }
 
   function withScores(s) {
     const sub = subScores(s);
     const total5 = KEYS.reduce((a, k) => a + sub[k] * W[k], 0);   // 4項目は必ずどれか（5か1）なので、平均はそのまま
     const overall = Math.round(total5 * 2 * 10) / 10;
-    return { ...s, sub, total5, overall, reasons: buildReasons(s, sub) };
+    return { ...s, sub, total5, overall, reasons: buildReasons(s) };
   }
 
   const SORTERS = {
@@ -569,7 +573,7 @@
       </div>
       <h3 class="shop-name">${esc(s.name)}</h3>
       ${exp('overall') ? overallDetail(s) : ''}
-      <ul class="reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+      ${s.reasons.length ? `<ul class="reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       <p class="meta">${ic('pin')}<span>${esc(s.address)}</span></p>
       <div class="meta-row">
         <span class="dist">${state.pSort === 'route' ? '前から ' : ''}${legText(s)}</span>
