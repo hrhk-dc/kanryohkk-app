@@ -116,7 +116,9 @@ async function handle(req) {
     out.area = [out.prefecture, out.city, out.ward].filter(Boolean).join("");
     const found = !!(out.name || out.area);
     if (hits.length) headers["X-Cache"] = hits.join(",");
-    return new Response(JSON.stringify({ ok: found, ...out, finalUrl: link, notes, error: found ? "" : "このリンクから店舗の情報を読み取れませんでした" }), { status: 200, headers });
+    // 確認用：?debug=1 を付けると、展開後のURLと、URLの解析結果（店名・住所の切り分け）を返す
+    const debug = new URL(req.url).searchParams.get("debug") ? { given, finalUrl: link, parsed: info, parts } : undefined;
+    return new Response(JSON.stringify({ ok: found, ...out, finalUrl: link, notes, debug, error: found ? "" : "このリンクから店舗の情報を読み取れませんでした" }), { status: 200, headers });
   } catch (e) {
     return new Response(JSON.stringify({ ok: false, error: "読み取り中にエラーが起きました：" + e.message }), { status: 200, headers });
   }
