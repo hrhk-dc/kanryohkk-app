@@ -1108,7 +1108,7 @@ function fieldInput(f, value = "") {
       return `<select ${attrs}><option value="">選択してください</option>${opts}</select>`;
     }
     case "url": return `<input type="url" ${attrs} placeholder="https://..." value="${esc(value)}">`;
-    case "maps": return `<input type="url" ${attrs} placeholder="https://www.google.com/maps/place/…" value="${esc(value)}">
+    case "maps": return `<input type="url" ${attrs} placeholder="https://maps.app.goo.gl/… または https://www.google.com/maps/…" value="${esc(value)}">
       <div class="btn-row">
         <button class="btn small" type="button" data-copy-field="url">URLをコピー</button>
       </div>`;
@@ -1204,7 +1204,7 @@ function validateItems(fields, items, prefix = "") {
     const v = items.find((i) => i.id === f.id)?.value || "";
     if (f.required && !v) return `${prefix}「${f.label}」を入力してください。`;
     if (f.type === "url" && v && !/^https?:\/\//i.test(v)) return `${prefix}「${f.label}」は https:// から始まるURLを入力してください。`;
-    if (f.type === "maps" && v && !MAPS_REGEX.test(v)) return `${prefix}「${f.label}」はGoogleマップの長いURL（https://www.google.com/maps/… で始まるもの）を貼り付けてください。`;
+    if (f.type === "maps" && v && !MAPS_REGEX.test(v)) return `${prefix}「${f.label}」はGoogleマップのURL（短縮URLの maps.app.goo.gl か、長いURLの google.com/maps）を貼り付けてください。`;
   }
   return "";
 }
@@ -2639,7 +2639,7 @@ function saveDraftsSoon() {
     if (!currentUser) return;
     if (!editingId && document.querySelector("#reportCases .case-card")) {
       syncCases();
-      const filled = reportCases.some((c) => Object.entries(c.v).some(([k, x]) => x && k !== "personName") || Object.values(c.na).some(Boolean));
+      const filled = reportCases.some((c) => Object.entries(c.v || {}).some(([k, x]) => x && k !== "personName") || Object.values(c.na || {}).some(Boolean));
       filled ? store.set("report", { cases: reportCases, at: Date.now() }) : store.del("report");
     }
     if (!editingVisitId) {

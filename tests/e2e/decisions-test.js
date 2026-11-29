@@ -40,15 +40,15 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     ok('訪問リスト：見出し横の Maplist ボタンがない', entry.btn === 0 && entry.head === 0, JSON.stringify(entry));
     ok('ヘッダーの切り替え（Maplist）と三本線メニューの入口は残っている', entry.seg === 1 && entry.menu === 1, JSON.stringify(entry));
 
-    // 1) 短縮リンクの案内をやめ、長いURLを貼る形に
+    // 1) 案内は「短縮URLでも長いURLでもOK」（短いリンクは読めない、という案内は無い）
     const text = await page.evaluate(() => ({
       ph: document.getElementById('bulkLinks').placeholder,
       form: document.getElementById('bulkBox').innerText,
       about: document.getElementById('tab-about').textContent,
     }));
-    ok('訪問リスト：入力例に短縮リンク（goo.gl）を使わない', !/goo\.gl/.test(text.ph) && /google\.com\/maps/.test(text.ph), text.ph);
-    ok('訪問リスト：案内は「長いURL」を貼る形（短いリンクは読めない旨）', /長いURL/.test(text.form) && /読めません/.test(text.form), text.form.slice(0, 120));
-    ok('このアプリについて：「共有 → リンクをコピー」の案内はなく、長いURLの案内になっている', !/「共有」から「リンクをコピー」/.test(text.about) && /長いURL/.test(text.about));
+    ok('訪問リスト：入力例に短縮URL（goo.gl）と長いURL（google.com/maps）の両方がある', /goo\.gl/.test(text.ph) && /google\.com\/maps/.test(text.ph), text.ph);
+    ok('訪問リスト：案内は「短縮URLでも長いURLでもOK」で、「読めません」は無い', /短縮URLでも長いURLでも/.test(text.form) && !/読めません/.test(text.form), text.form.slice(0, 160));
+    ok('このアプリについて：「共有」から「リンクをコピー」で、短縮URLでも長いURLでもOK', /「共有」から「リンクをコピー」/.test(text.about) && /短縮URLでも/.test(text.about) && !/読めません/.test(text.about));
 
     // 2) 「Googleの評価」欄が訪問リストの形式から消えている（手入力のカードにも出ない）
     await page.click('#addVisitRow');
@@ -56,7 +56,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     const labels = await page.evaluate(() => [...document.querySelectorAll('#visitRows .row-card label, #visitRows .row-card .field-label')].map((l) => l.textContent.trim()));
     ok('訪問リスト：手入力のカードに「Googleの評価」が出ない', labels.length > 3 && !labels.some((l) => /Googleの評価/.test(l)), labels.join(' / '));
     const ph = await page.evaluate(() => document.querySelector('#visitRows input[type="url"]')?.placeholder || '');
-    ok('訪問リスト：カードのURL欄の入力例も長いURL', /google\.com\/maps/.test(ph) && !/goo\.gl/.test(ph), ph);
+    ok('訪問リスト：カードのURL欄の入力例は短縮URLと長いURLの両方', /google\.com\/maps/.test(ph) && /goo\.gl/.test(ph), ph);
 
     // 4) 業種タブの説明：開いているタブに合う
     await page.click('.app-seg[data-app="ml"]');
