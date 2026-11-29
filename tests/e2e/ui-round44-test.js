@@ -1,5 +1,5 @@
 // Round 44：業種の「全て」が役割を果たす（検索し直さず、飲食店・飲食店以外・子ジャンルで取得済みの結果を切る）。
-// 子ジャンルの「全てを選択」で、開いている大ジャンルの子を全部選ぶ（390px・変更箇所だけ）。Firebase は偽物、API は差し替える
+// 子ジャンルの「この中を全部選択」で、開いている大ジャンルの子を全部選ぶ（390px・変更箇所だけ）。Firebase は偽物、API は差し替える
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -78,22 +78,22 @@ const SHOPS = [
     ok('大タブに「飲食店以外」はない（全て・各ジャンルだけ）', tabNames[0] === '全て' && !tabNames.includes('飲食店以外'), tabNames.slice(0, 4).join('/'));
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click()); await wait(page, 400);
 
-    // 5) 子ジャンルの「全てを選択」：美容院の子を全部選ぶ → 美容の店だけ。ボタンは「全てを外す」に変わり、もう一度で外れる
+    // 5) 子ジャンルの「この中を全部選択」：美容院の子を全部選ぶ → 美容の店だけ。ボタンは「この中を全部外す」に変わり、もう一度で外れる
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click()); await wait(page, 400);
     await pressTab('.gtab[data-name="美容院"]'); await wait(page, 300);
     const btn0 = await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]')?.textContent.trim() || '');
-    ok('子ジャンルの「全てを選択」ボタンが出る', btn0 === '全てを選択', btn0);
+    ok('子ジャンルの「この中を全部選択」ボタンが出る', btn0 === 'この中を全部選択', btn0);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').click()); await wait(page, 300);
     const btn1 = await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').textContent.trim());
     const onKids = await sr(() => document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip.on').length);
-    ok('「全てを選択」で、子ジャンルが全部選ばれる（美容院の3つ）', onKids === 3, String(onKids));
-    ok('ボタンの文字は「全てを外す」に変わる', btn1 === '全てを外す', btn1);
+    ok('「この中を全部選択」で、子ジャンルが全部選ばれる（美容院の3つ）', onKids === 3, String(onKids));
+    ok('ボタンの文字は「この中を全部外す」に変わる', btn1 === 'この中を全部外す', btn1);
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="proposal"]')?.click()); await wait(page, 500);
     ok('美容院の子を全部選ぶと、美容の店だけ（ヘアA・ネイルD）', (await shown()).join(',') === 'ネイルD,ヘアA', (await shown()).join(','));
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click()); await wait(page, 400);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').click()); await wait(page, 300);
     const onAfter = await sr(() => document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip.on').length);
-    ok('もう一度「全てを外す」で、子ジャンルは全部外れる', onAfter === 0, String(onAfter));
+    ok('もう一度「この中を全部外す」で、子ジャンルは全部外れる', onAfter === 0, String(onAfter));
     ok('子ジャンルの操作でも、検索し直さない', calls === searched, `${searched}→${calls}`);
 
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('#s-ind').scrollIntoView({ block: 'start' }));
