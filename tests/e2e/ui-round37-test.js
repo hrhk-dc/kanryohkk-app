@@ -64,7 +64,8 @@ const OSM_SHOPS = [
     });
     ok('営業中のみでも、営業時間が無い店（テスト喫茶B）は落ちない', cardsOn.includes('テスト喫茶B'), cardsOn.join(','));
 
-    // 業種・営業中を外して、3店すべてを見る
+    // 業種・営業中を外して、3店すべてを見る（新しい検索は近い順で出るので、点数の順はおすすめ順にして見る）
+    await page.evaluate(() => document.querySelector('[data-ml-sort="rec"]').click()); await wait(page, 300);
     await page.evaluate(() => { const o = document.getElementById('mlHost').shadowRoot.querySelector('[data-act="open-only"]'); if (o) o.click(); });
     await wait(page, 400);
     const cards = await page.evaluate(() => {
@@ -83,18 +84,18 @@ const OSM_SHOPS = [
     ok('点数：営業時間も連絡先も無い店は 6.0（ない項目は1点）', byName['テスト喫茶B']?.overall === '6.0', byName['テスト喫茶B']?.overall);
     ok('点数：一部だけそろった店は 8.0', byName['テスト店C']?.overall === '8.0', byName['テスト店C']?.overall);
     ok('並び：おすすめ順で、点数の高い順（10.0・8.0・6.0）', cards.map((c) => c.overall).join('/') === '10.0/8.0/6.0', cards.map((c) => c.overall).join('/'));
-    ok('点数の内訳は4つ：営業時間・住所・業種・連絡先', cards.every((c) => c.items.join('/') === '営業時間/住所/業種/連絡先'), cards[0]?.items.join('/'));
+    ok('カードに、4項目（営業時間・住所・業種・連絡先）の表示はない（点数の数字だけ出す）', cards.every((c) => c.items.length === 0), cards[0]?.items.join('/'));
     const bad = cards.filter((c) => /評価|口コミ|価格帯|チェーン|サイトなし/.test(c.text));
     ok('店カードに、評価・口コミ・価格帯・Google前提の表記がない', bad.length === 0, bad.map((c) => c.name).join(','));
     ok('理由：営業時間が無い店には「営業時間が分かって」と書かない', !byName['テスト喫茶B']?.reasons.some((r) => r.includes('営業時間が分かって')), JSON.stringify(byName['テスト喫茶B']?.reasons));
     ok('理由：評価や口コミに触れない', cards.every((c) => c.reasons.every((r) => !/評価|口コミ|価格|無い/.test(r))), JSON.stringify(cards.map((c) => c.reasons)));
     ok('理由：取れている情報から書く（全部そろった店は、住所・業種・連絡先の理由が出る）', byName['テスト食堂A']?.reasons.some((r) => r.includes('住所')) && byName['テスト食堂A']?.reasons.some((r) => r.includes('電話番号')), JSON.stringify(byName['テスト食堂A']?.reasons));
 
-    // 3) 点数の内訳を開く：根拠は取れている中身だけ
+    // 3) 点数の詳細：項目ごとの表は出ない（総合の説明だけ）
     await page.evaluate(() => {
       const sr = document.getElementById('mlHost').shadowRoot;
       const card = [...sr.querySelectorAll('#pList .shop')].find((c) => c.querySelector('.shop-name').textContent.includes('テスト喫茶B'));
-      card.querySelector('.score[data-k="hours"]').click();
+      card.querySelector('.overall').click();
     });
     await wait(page, 300);
     const detail = await page.evaluate(() => {
@@ -102,8 +103,7 @@ const OSM_SHOPS = [
       const d = sr.querySelector('.detail');
       return d ? d.textContent : '';
     });
-    ok('内訳（営業時間）を開くと、根拠は「営業時間のデータはありません」', detail.includes('営業時間のデータはありません') && detail.includes('1点'), detail.slice(0, 120));
-    ok('内訳に、評価・口コミ・価格帯の項目はない', !/評価|口コミ|価格帯/.test(detail), '');
+    ok('点数の詳細は、決め方の説明だけ（項目ごとの表・評価の文字はない）', detail.includes('おすすめ点の決め方') && !/評価|口コミ|価格帯|営業時間のデータ|点／5点/.test(detail), detail.slice(0, 120));
 
     // 4) 並び替え「近い順」も動く
     await page.evaluate(() => document.querySelector('#mlSortBar [data-ml-sort="dist"]').click());

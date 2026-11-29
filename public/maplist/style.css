@@ -499,3 +499,11 @@ button:disabled { opacity: .45; cursor: default; }
 /* 業種の見出し行（右に「全て」ボタン） */
 .sec-row { margin-bottom: 10px; }
 .sec-row .sec { margin: 0; }
+
+/* 検索画面：業種のジャンルで絞る（開閉できる。選んだ数を右に小さく） */
+.genre-fold { margin-top: 12px; }
+.genre-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--text); }
+.genre-fold > summary::-webkit-details-marker { display: none; }
+.genre-sum { font-size: 13px; font-weight: 400; color: var(--muted); }
+.genre-fold .hint { margin: 8px 0 0; }
+.genre-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
