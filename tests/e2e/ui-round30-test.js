@@ -67,12 +67,12 @@ const wait = (page, ms) => page.waitForTimeout(ms);
       const root = document.getElementById('mlHost').shadowRoot;
       return {
         labels: [...root.querySelectorAll('#s-ind .seg button')].map((b) => b.textContent.trim()),
-        chips: root.querySelectorAll('#s-ind .chip').length,
+        chips: root.querySelectorAll('#s-ind .chip:not(#genreFold .chip)').length,   // ジャンルの絞り込み（折りたたみの中）は別
         allInd: !!document.querySelector('#allInd') || !!root.querySelector('#allInd'),
       };
     });
     ok('業種は3択：全て・飲食店・飲食店以外', ind.labels.join('/') === '全て/飲食店/飲食店以外', JSON.stringify(ind.labels));
-    ok('細かい業種のチップと「全て」ボタンはない', ind.chips === 0 && !ind.allInd, JSON.stringify(ind));
+    ok('細かい業種のチップと「全て」ボタンは、3択の外にはない（ジャンルは折りたたみの中だけ）', ind.chips === 0 && !ind.allInd, JSON.stringify(ind));
 
     // 2) 飲食店を選んで検索 → 最初は20件まで（1ページ目だけ）
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="cat"][data-v="food"]').click());
