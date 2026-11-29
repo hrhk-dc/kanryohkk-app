@@ -50,7 +50,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
 
     // 1) 大ジャンル「美容院」→ 子「美容室（ヘア）」
     await goTab('search'); await page.waitForTimeout(300);
-    await clickAct('gt-genre', '[data-name="美容院"]'); await page.waitForTimeout(200);
+    await clickAct('gt-genre', '[data-name="美容・理容"]'); await page.waitForTimeout(200);
     await clickAct('gt-kid', '[data-name="美容室（ヘア）"]'); await page.waitForTimeout(200);
     await goTab('proposal'); await page.waitForTimeout(500);
     const a = await shownIndustries();
@@ -68,7 +68,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     // 3) 大ジャンル「その他」にない業種（学習塾）を、大ジャンル「美容院」の中で選んだ後
     await goTab('search'); await page.waitForTimeout(300);
     await clickAct('gt-clear'); await page.waitForTimeout(150);
-    await clickAct('gt-genre', '[data-name="教室"]'); await page.waitForTimeout(200);
+    await clickAct('gt-genre', '[data-name="教室・スクール"]'); await page.waitForTimeout(200);
     await clickAct('gt-kid', '[data-name="学習塾（個別指導・小中高）"]'); await page.waitForTimeout(200);
     await goTab('proposal'); await page.waitForTimeout(500);
     const c = await shownIndustries();
@@ -78,7 +78,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     await clickAct('gt-clear'); await page.waitForTimeout(150);
     await clickAct('gt-genre', '[data-name="飲食店"]'); await page.waitForTimeout(200);
     await clickAct('gt-kid', '[data-name="寿司・割烹"]'); await page.waitForTimeout(200);
-    await clickAct('gt-genre', '[data-name="美容院"]'); await page.waitForTimeout(200);
+    await clickAct('gt-genre', '[data-name="美容・理容"]'); await page.waitForTimeout(200);
     const kidsShown = await page.evaluate(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip.on')].map((b) => b.textContent.trim()));
     const sumText = await page.evaluate(() => document.getElementById('mlHost').shadowRoot.querySelector('#s-ind .genre-sum')?.textContent || '');
     await goTab('proposal'); await page.waitForTimeout(500);
@@ -105,7 +105,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     await clickAct('run-search'); await page.waitForTimeout(1200);
     await goTab('search'); await page.waitForTimeout(300);
     await clickAct('gt-genre', '[data-name="飲食店"]'); await page.waitForTimeout(150);
-    await clickAct('gt-genre', '[data-name="美容院"]'); await page.waitForTimeout(200);
+    await clickAct('gt-genre', '[data-name="美容・理容"]'); await page.waitForTimeout(200);
     await goTab('proposal'); await page.waitForTimeout(500);
     const f = await shownIndustries();
     const head = await page.evaluate(() => document.getElementById('mlHost').shadowRoot.querySelector('#pSummary')?.textContent || '');
