@@ -67,7 +67,7 @@ const wait = (page, ms) => page.waitForTimeout(ms);
       const root = document.getElementById('mlHost').shadowRoot;
       return {
         labels: [...root.querySelectorAll('#s-ind .seg button')].map((b) => b.textContent.trim()),
-        chips: root.querySelectorAll('#s-ind .chip:not(#genreFold .chip)').length,   // ジャンルの絞り込み（折りたたみの中）は別
+        chips: root.querySelectorAll('#s-ind .chip:not(.genre-big):not(.genre-kids .chip)').length,   // ジャンルの絞り込み（折りたたみの中）は別
         allInd: !!document.querySelector('#allInd') || !!root.querySelector('#allInd'),
       };
     });
