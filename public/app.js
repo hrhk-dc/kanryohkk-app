@@ -453,7 +453,7 @@ const ERROR_GUIDE = {
   "auth/email-already-in-use": ["このメールアドレスはすでに登録されています。", "「ログイン」タブからログインしてください。以前Googleで登録した場合は「Googleでログイン」を使ってください。"],
   "auth/weak-password": ["パスワードが短すぎます。", "6文字以上のパスワードにしてください。"],
   "auth/user-disabled": ["このアカウントは使えないように設定されています。", "管理者（hrhk@dc-hm.com）に連絡してください。"],
-  "auth/operation-not-allowed": ["このログイン方法はアプリ側で有効になっていません。", "管理者がFirebaseの「Authentication → ログイン方法」で有効にする必要があります。管理者に連絡してください。"],
+  "auth/operation-not-allowed": ["このログイン方法はアプリ側で有効になっていません。", "管理者がFirebaseの「Authentication」の「ログイン方法」で有効にする必要があります。管理者に連絡してください。"],
   "auth/popup-closed-by-user": ["Googleログインの画面が途中で閉じられました。", "もう一度「Googleでログイン」を押し、アカウントを選ぶところまで進めてください。"],
   "auth/cancelled-popup-request": ["Googleログインが二重に押されたため中断されました。", "少し待ってから、1回だけ「Googleでログイン」を押してください。"],
   "auth/popup-blocked": ["ブラウザがGoogleログインの画面（ポップアップ）をブロックしました。", "ChromeかSafariで開き直してください。または、アドレスバーのブロック表示から「ポップアップを許可」してください。メールアドレスでのログインも使えます。"],
@@ -2509,7 +2509,7 @@ function renderToday() {
     ? `<p class="hint">${who}訪問 ${mine.length}件（報告済み ${mine.filter((v) => visitStatus(v).done).length}件）</p>` +
       mine.map((v) => visitMiniHtml(v)).join("") +
       (route ? `<div class="btn-row"><a class="btn" href="${esc(route)}" target="_blank" rel="noopener">${ic("route")}この予定のルートをGoogleマップで開く</a></div>` : "")
-    : `<p class="empty">${esc(dayWord)}の${esc(who)}訪問予定はありません${pF === "__me" && !myName ? "<br><small>右上の「名前を設定」で自分の名前を固定すると、自分の予定が表示されます</small>" : ""}${pF || iF || stF ? "<br><small>絞り込みを変えると、ほかの予定も見られます</small>" : ""}</p>`;
+    : `<p class="empty">${esc(dayWord)}の${esc(who)}訪問予定はありません${pF === "__me" && !myName ? "<br><small>右上の三本線メニューの「名前を設定」で自分の名前を固定すると、自分の予定が表示されます</small>" : ""}${pF || iF || stF ? "<br><small>絞り込みを変えると、ほかの予定も見られます</small>" : ""}</p>`;
 
   // 報告漏れ：自分の訪問で、訪問日が今日まで（直近14日）・未報告のもの
   const from = ymd(new Date(Date.now() - 14 * 864e5));
@@ -3189,6 +3189,9 @@ document.getElementById("mainNav")?.addEventListener("click", (e) => {
 window.addEventListener("ml-screen", (e) => {
   // 提案リストを開いているときだけ、上のバーに並び替えを出す（body.ml-proposal。完了報告に戻れば隠れる）
   document.body.classList.toggle("ml-proposal", e.detail === "proposal");
+  // 画面の名前は、マップリストに切り替わる前（起動時の組み込み中）に変わったときも覚えておく。
+  // 切り替えのときに、覚えた画面の印を出すため（覚えないと「検索」の印のまま残る）
+  mlTabName = e.detail;
   if (curApp === "ml") setMlActive(e.detail);
 });
 // 提案リストの並び順が変わったら、上のバーの印を合わせる

@@ -504,10 +504,18 @@
   }
 
   // ---------- 提案リスト ----------
+  // 提案の見出しに出す「探している業種」：今選んでいる業種の名前。選んでいなければ、今の大タブの区分（検索時の名前は使わない）
+  function filterLabel() {
+    const picked = [...state.pIndustries];
+    if (!picked.length) return catLabel(state.category);
+    return picked.length > 2 ? `${picked.slice(0, 2).join('・')} ほか${picked.length - 2}件` : picked.join('・');
+  }
+  // 選んだ業種があれば、業種だけで絞る（大タブの区分は、業種を選んでいないときだけ効く）。
+  // 区分まで掛けると、別の大タブで選んだ業種や「全てを選択」が、区分の外として消えてしまうため
   function visibleList() {
     let list = state.pool.slice().sort(SORTERS[state.pSort] || SORTERS.rec);
-    if (state.category !== 'all') list = list.filter((s) => s.group === state.category);   // 飲食店・飲食店以外（取得済みの結果から）
     if (state.pIndustries.size) list = list.filter((s) => state.pIndustries.has(s.industry));
+    else if (state.category !== 'all') list = list.filter((s) => s.group === state.category);   // 飲食店・飲食店以外（取得済みの結果から）
     if (state.openOnly) list = list.filter((s) => isOpenOn(s, state.date));
     // ルート順は、絞り込みのあとの店で、毎回作り直す（業種や営業中の変更にも合う）
     if (state.pSort === 'route') list = routeList(list);
@@ -528,7 +536,7 @@
       $('#pList').innerHTML = `<div class="empty"><p>まだ提案がありません。</p><button class="btn primary" data-act="go-search">条件を決める</button></div>`;
       return;
     }
-    $('#pSummary').textContent = `${sn.area}／半径 ${sn.radius}／候補 ${state.pool.length}件／訪問日 ${fmtDate(state.date)}／${sn.industry}`;
+    $('#pSummary').textContent = `${sn.area}／半径 ${sn.radius}／候補 ${state.pool.length}件／訪問日 ${fmtDate(state.date)}／${filterLabel()}`;
     // 一覧／地図の切り替えは、画面の下のドックに出す
     $('#pView').innerHTML = [['list', '一覧'], ['map', '地図で見る']].map(([k, l]) =>
       `<button class="${state.pView === k ? 'on' : ''}" data-act="p-view" data-v="${k}">${l}</button>`).join('');
@@ -790,7 +798,6 @@
       state.snap = {
         area: a.mode === 'address' ? a.address.trim() : '現在地',
         radius: RADIUS.find((r) => r[0] === state.radius)[1],
-        industry: catLabel(state.category),
       };
       state.openOnly = true;
       state.expanded = new Set();
@@ -986,7 +993,7 @@
     openSheet('訪問NGに登録', `<p class="sub">${esc(s.name)}</p>
       <p class="hint">登録すると、以降の提案から永久に除外されます。</p>
       <div class="stack">
-        ${REASONS_BLOCK.map((r) => `<button class="btn wide" data-act="block-reason" data-id="${id}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}
+        ${REASONS_BLOCK.map((r) => `<button class="btn wide" data-act="block-reason" data-id="${esc(id)}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}
         <button class="btn text wide" data-close>スキップ</button>
       </div>`);
   }
@@ -994,7 +1001,14 @@
   async function doBlock(id, reason) {
     const s = findShop(id);
     if (!s) return;
-    state.blocks = await D.addBlock({ id, name: s.name, reason, at: Date.now() });
+    try {
+      state.blocks = await D.addBlock({ id, name: s.name, reason, at: Date.now() });
+    } catch (e) {
+      // 保存できなかったときは、登録できたように見せない（シートは開いたまま）
+      console.error('訪問NGの保存に失敗', e);
+      toast('保存できませんでした。もう一度お試しください');
+      return;
+    }
     state.pool = state.pool.filter((x) => x.id !== id);
     closeSheet();
     toast('訪問NGに登録しました');
@@ -1003,7 +1017,12 @@
 
   async function openBlockList() {
     if (!state.user) return openLoginPrompt('訪問NGの一覧は、ログインすると見られます。');
-    state.blocks = await D.getBlocks();
+    try {
+      state.blocks = await D.getBlocks();
+    } catch (e) {
+      console.error('訪問NG一覧の読み込みに失敗', e);
+      return openSheet('訪問NG一覧', '<p class="hint">一覧を読み込めませんでした。少し待ってから開き直してください</p>');
+    }
     const body = state.blocks.length
       ? `<ul class="blist">${state.blocks.map((b) => `<li><div><b>${esc(b.name)}</b><small>${esc(b.reason)}</small></div>
           <button class="btn small" data-act="unblock" data-id="${esc(b.id)}">解除</button></li>`).join('')}</ul>`
@@ -1012,7 +1031,13 @@
   }
 
   async function unblock(id) {
-    state.blocks = await D.removeBlock(id);
+    try {
+      state.blocks = await D.removeBlock(id);
+    } catch (e) {
+      console.error('訪問NGの解除に失敗', e);
+      toast('解除できませんでした。もう一度お試しください');
+      return;
+    }
     toast('解除しました（次の検索から表示されます）');
     renderSearchBlocks();
     openBlockList();
