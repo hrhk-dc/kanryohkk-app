@@ -92,7 +92,7 @@
   const isChainName = (name) => !!(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(name));
   const keepable = (s) => !s.website && !s.brand && !isChainName(s.name);
   // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
-  const POOL_VER = 'v7';
+  const POOL_VER = 'v8';
   function itemHas(s, k) {
     if (k === 'hours') return hasHoursData(s);
     if (k === 'address') return has(s.address);

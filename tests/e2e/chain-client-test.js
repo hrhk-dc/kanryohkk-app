@@ -18,8 +18,10 @@ const SHOPS = [
   mk('osm:node/6', '明光義塾 大宮教室', '学習塾（個別指導・小中高）', 'other'),
   mk('osm:node/7', 'アパマンショップ 大宮店', '賃貸仲介', 'other'),
   mk('osm:node/8', 'タマホーム 宇都宮店', '工務店・注文住宅・リフォーム', 'other'),
+  mk('osm:node/11', 'スエヒロ館 池袋店', '焼肉・ホルモン', 'food'),
+  mk('osm:node/12', '焼肉スエヒロ館 本店', '焼肉・ホルモン', 'food'),
 ];
-const CHAIN_NAMES = ['すき家 新宿店', 'ＡＯＫＩ 渋谷店', 'ＱＢハウス 池袋店', 'てもみん 錦糸町店', '明光義塾 大宮教室', 'アパマンショップ 大宮店', 'タマホーム 宇都宮店'];
+const CHAIN_NAMES = ['すき家 新宿店', 'ＡＯＫＩ 渋谷店', 'ＱＢハウス 池袋店', 'てもみん 錦糸町店', '明光義塾 大宮教室', 'アパマンショップ 大宮店', 'タマホーム 宇都宮店', 'スエヒロ館 池袋店', '焼肉スエヒロ館 本店'];
 
 const results = [];
 const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra: String(extra) });
