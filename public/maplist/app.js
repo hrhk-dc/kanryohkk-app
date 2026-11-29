@@ -39,16 +39,8 @@
   // 業種の選び方（簡易）：全て・飲食店・飲食店以外。検索の分類になる（API の category）
   const CATS = [['all', '全て'], ['food', '飲食店'], ['other', '飲食店以外']];
   const catLabel = (k) => (CATS.find(([c]) => c === k) || CATS[0])[1];
-  // 業種の大きなジャンル（7）と、その子ジャンル（詳細なまま、まとめた親の中に入る）。子ジャンルは検索（サーバー）の業種の名前と同じ。取得した結果から絞る
-  const GENRE_GROUPS = [
-    { name: '飲食店', items: ['寿司・割烹', '焼き鳥・やきとん', 'ラーメン・中華そば', '居酒屋・大衆酒場', 'カフェ・喫茶', '焼肉・ホルモン', 'そば・うどん', 'パン・洋菓子・和菓子', 'イタリアン・フレンチ・ビストロ', '中華・餃子', '定食・食堂・とんかつ・洋食', 'バー・スナック'] },
-    { name: '美容・理容', items: ['美容室（ヘア）', 'ネイル・まつげ', 'エステ・脱毛', '理容室・バーバー'] },
-    { name: '整体・整骨院', items: ['整体・カイロ', '鍼灸', 'リラクゼーション', '整骨院・接骨院'] },
-    { name: 'アパレル', items: ['セレクト・婦人服', '古着', '呉服・着物', '靴・バッグ・小物'] },
-    { name: '住まい・建築', items: ['賃貸仲介', '売買・買取', '工務店・注文住宅・リフォーム', '外壁・屋根塗装', '水道・電気・設備', '外構・造園', '土木・解体'] },
-    { name: '教室・スクール', items: ['学習塾（個別指導・小中高）', 'スクール（語学・教習・専門）'] },
-    { name: 'その他', items: ['汎用（例：クリーニング）'] },
-  ];
+  // 業種の大きなジャンル（7）と子ジャンル：データ（data.js の GROUPS）が正。検索画面と提案リストで同じものを使う
+  const GENRE_GROUPS = D.GROUPS;
   const MAX_PAGES = 3;    // 1分類あたり60件まで
   const REASONS_BLOCK = ['出禁', '廃業・閉店', 'ターゲット外'];
   const SCREENS = ['search', 'proposal', 'list', 'later'];
@@ -495,12 +487,17 @@
     const genreAll = root.querySelector('#genreAll');
     if (genreAll) genreAll.textContent = everyName.every((i) => sel.has(i)) ? '全てを外す' : '全てを選択';
     const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span><button class="btn small" data-act="gt-clear">ジャンルを全部外す</button></div>` : '';
-    $('#s-ind').innerHTML = `
+    // 検索画面と提案リスト（絞り込み）で、同じ業種の区分を出す。どちらで選んでも、同じ選びになる
+    const html = `
       <div class="gtabs" role="tablist" aria-label="業種">${tabs}</div>
       <p class="hint">${hint}</p>
       ${kids}
       ${picked}
       <p class="hint">選んだジャンルは、取得した結果の中から絞ります（検索はし直しません）。</p>`;
+    $('#s-ind').innerHTML = html;
+    const pInd = $('#pInd');
+    if (pInd) pInd.innerHTML = html;
+    renderProposal(); // 業種を変えたら、提案の一覧も合わせる（renderProposal は renderInd を呼ばない）
   }
 
   // ---------- 提案リスト ----------
@@ -531,7 +528,6 @@
     if (!sn) {
       $('#pSummary').textContent = 'まだ提案がありません。';
       $('#pView').innerHTML = '';
-      $('#pInd').innerHTML = '';
       $('#pOpenLabel').textContent = '';
       $('#pList').innerHTML = `<div class="empty"><p>まだ提案がありません。</p><button class="btn primary" data-act="go-search">条件を決める</button></div>`;
       return;
@@ -541,10 +537,7 @@
     $('#pView').innerHTML = [['list', '一覧'], ['map', '地図で見る']].map(([k, l]) =>
       `<button class="${state.pView === k ? 'on' : ''}" data-act="p-view" data-v="${k}">${l}</button>`).join('');
 
-    const inds = [...new Set(state.pool.map((s) => s.industry))];
-    $('#pInd').innerHTML = inds.map((n) => `<button class="chip${state.pIndustries.has(n) ? ' on' : ''}" data-act="p-ind" data-name="${esc(n)}">${esc(n)}</button>`).join('')
-      || '<p class="hint">候補がありません</p>';
-    // 業種は折りたたみ。閉じているときも、選んだ業種が分かるように小さく出す
+    // 業種は折りたたみ（中の区分は renderInd が描く）。閉じているときも、選んだ業種が分かるように小さく出す
     const picked = [...state.pIndustries];
     $('#pIndSum').textContent = picked.length ? `${picked.slice(0, 2).join('・')}${picked.length > 2 ? ` ほか${picked.length - 2}件` : ''}` : '全業種';
     $('#pIndFold').open = !!state.pIndOpen;
@@ -1357,7 +1350,6 @@
       renderInd();
     },
     'gt-clear': () => { state.pIndustries = new Set(); state.category = 'all'; renderInd(); },
-    'p-ind': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderProposal(); },
     'open-only': () => { state.openOnly = !state.openOnly; renderProposal(); },
     'p-expand': (el) => {
       const id = el.dataset.id, k = el.dataset.k;
