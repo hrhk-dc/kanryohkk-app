@@ -39,15 +39,21 @@
   // 業種の選び方（簡易）：全て・飲食店・飲食店以外。検索の分類になる（API の category）
   const CATS = [['all', '全て'], ['food', '飲食店'], ['other', '飲食店以外']];
   const catLabel = (k) => (CATS.find(([c]) => c === k) || CATS[0])[1];
-  // 業種のジャンル（絞り込み用。サーバーの業種の名前と同じ。取得した結果から絞る）
-  const GENRE_FOOD = ['寿司・割烹', '焼き鳥・やきとん', 'ラーメン・中華そば', '居酒屋・大衆酒場', 'カフェ・喫茶', '焼肉・ホルモン',
-    'そば・うどん', 'パン・洋菓子・和菓子', 'イタリアン・フレンチ・ビストロ', '中華・餃子', '定食・食堂・とんかつ・洋食', 'バー・スナック'];
-  const GENRE_OTHER = ['美容室（ヘア）', '理容室・バーバー', 'ネイル・まつげ', 'エステ・脱毛',
-    'セレクト・婦人服', '古着', '呉服・着物', '靴・バッグ・小物',
-    '整骨院・接骨院', '整体・カイロ', '鍼灸', 'リラクゼーション',
-    '賃貸仲介', '売買・買取',
-    '工務店・注文住宅・リフォーム', '外壁・屋根塗装', '水道・電気・設備', '外構・造園', '土木・解体',
-    '学習塾（個別指導・小中高）', '汎用（例：クリーニング）'];
+  // 業種の大きなジャンル（12）と、その子ジャンル。子ジャンルは検索（サーバー）の業種の名前と同じ。取得した結果から絞る
+  const GENRE_GROUPS = [
+    { name: '飲食店', items: ['寿司・割烹', '焼き鳥・やきとん', 'ラーメン・中華そば', '居酒屋・大衆酒場', 'カフェ・喫茶', '焼肉・ホルモン', 'そば・うどん', 'パン・洋菓子・和菓子', 'イタリアン・フレンチ・ビストロ', '中華・餃子', '定食・食堂・とんかつ・洋食', 'バー・スナック'] },
+    { name: '美容院', items: ['美容室（ヘア）', 'ネイル・まつげ', 'エステ・脱毛'] },
+    { name: '理容室', items: ['理容室・バーバー'] },
+    { name: 'アパレル', items: ['セレクト・婦人服', '古着', '呉服・着物', '靴・バッグ・小物'] },
+    { name: '整体', items: ['整体・カイロ', '鍼灸', 'リラクゼーション'] },
+    { name: '整骨院', items: ['整骨院・接骨院'] },
+    { name: '不動産', items: ['賃貸仲介', '売買・買取'] },
+    { name: '建築', items: ['工務店・注文住宅・リフォーム', '外壁・屋根塗装', '水道・電気・設備', '外構・造園'] },
+    { name: '土木', items: ['土木・解体'] },
+    { name: '教室', items: ['学習塾（個別指導・小中高）'] },
+    { name: 'スクール', items: ['スクール（語学・教習・専門）'] },
+    { name: 'その他', items: ['汎用（例：クリーニング）'] },
+  ];
   const MAX_PAGES = 3;    // 1分類あたり60件まで
   const REASONS_BLOCK = ['出禁', '廃業・閉店', 'ターゲット外'];
   const SCREENS = ['search', 'proposal', 'list', 'later'];
@@ -467,20 +473,26 @@
     el.innerHTML = `${calToggleHTML('search', state.date)}${quickDates(state.date, 'search-date')}${CAL_OPEN.search ? calHTML('search', state.date, 'search-date') : ''}`;
   }
 
-  let genreOpen = false;   // ジャンルの一覧を開いているか（選ぶたびに描き直しても、開いたままにする）
-  // 業種は3択（飲食店・飲食店以外・全て）。ジャンルは、取得した結果から絞る
+  let genreOpen = null;    // 開いている大きなジャンル（押すと、その子ジャンルが出る）
+  // 業種は3択（飲食店・飲食店以外・全て）。その下で、大きなジャンルから子ジャンルを選ぶ（取得した結果から絞る）
   function renderInd() {
     const hint = { food: '飲食店だけを探します', other: '飲食店以外を探します', all: '飲食店と、それ以外の店を探します' }[state.category];
+    const sel = state.pIndustries;
+    const big = GENRE_GROUPS.map((g) => {
+      const n = g.items.filter((i) => sel.has(i)).length;
+      return `<button class="chip genre-big${genreOpen === g.name ? ' on' : ''}" data-act="s-big" data-name="${esc(g.name)}" aria-expanded="${genreOpen === g.name}">${esc(g.name)}${n ? `<span class="genre-n">${n}</span>` : ''}</button>`;
+    }).join('');
+    const open = GENRE_GROUPS.find((g) => g.name === genreOpen);
+    const kids = open ? `<div class="genre-list genre-kids" role="group" aria-label="${esc(open.name)}の細かいジャンル">${open.items.map((n) => `<button class="chip${sel.has(n) ? ' on' : ''}" data-act="s-genre" data-name="${esc(n)}" aria-pressed="${sel.has(n)}">${esc(n)}</button>`).join('')}</div>` : '';
     $('#s-ind').innerHTML = `
       <div class="seg three" role="tablist">${CATS.map(([k, l]) =>
         `<button class="${state.category === k ? 'on' : ''}" data-act="cat" data-v="${k}" role="tab" aria-selected="${state.category === k}">${l}</button>`).join('')}</div>
       <p class="hint">${hint}</p>
-      <details class="genre-fold" id="genreFold"${genreOpen ? ' open' : ''}>
-        <summary>業種のジャンルで絞る<span class="genre-sum">${state.pIndustries.size ? `${state.pIndustries.size}件 選択中` : 'すべて'}</span></summary>
-        <p class="hint">選んだジャンルは、取得した結果の中から絞ります（検索はし直しません）。</p>
-        <div class="genre-list">${GENRE_FOOD.concat(GENRE_OTHER).map((n) => `<button class="chip${state.pIndustries.has(n) ? ' on' : ''}" data-act="s-genre" data-name="${esc(n)}" aria-pressed="${state.pIndustries.has(n)}">${esc(n)}</button>`).join('')}</div>
-        ${state.pIndustries.size ? `<div class="stack-row"><button class="btn small" data-act="s-genre-clear">ジャンルを全部外す</button></div>` : ''}
-      </details>`;
+      <p class="genre-head">業種の大きなジャンル<span class="genre-sum">${sel.size ? `${sel.size}件 選択中` : 'すべて'}</span></p>
+      <div class="genre-list genre-bigs">${big}</div>
+      ${kids}
+      <p class="hint">選んだジャンルは、取得した結果の中から絞ります（検索はし直しません）。</p>
+      ${sel.size ? `<div class="stack-row"><button class="btn small" data-act="s-genre-clear">ジャンルを全部外す</button></div>` : ''}`;
   }
 
 
@@ -1289,6 +1301,7 @@
     'go-search': () => go('search'),
     'go-list': () => go('list'),
     'p-sort': (el) => { state.pSort = el.dataset.v; renderProposal(); },
+    's-big': (el) => { const n = el.dataset.name; genreOpen = genreOpen === n ? null : n; renderInd(); },
     's-genre': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderInd(); },
     's-genre-clear': () => { state.pIndustries = new Set(); renderInd(); },
     'p-ind': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderProposal(); },
@@ -1360,7 +1373,6 @@
     // 業種の一覧を開いた・閉じたときも覚える（toggle は泡立たないので、捕まえる段階で受ける）
     root.addEventListener('toggle', (e) => {
       if (e.target && e.target.id === 'pIndFold') { state.pIndOpen = e.target.open; saveUiSoon(); }
-      if (e.target && e.target.id === 'genreFold') { genreOpen = e.target.open; }
     }, true);
     if (restored === 'stale') toast('前の日の提案は消しました。もう一度検索してください');
     D.onVisitsChange(visitsChanged);
