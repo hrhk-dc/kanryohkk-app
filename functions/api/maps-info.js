@@ -35,12 +35,13 @@ async function handle(req) {
     const out = { name: parts.name, lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", nameGuess: false, nameSource: "", addressGuess: false, addressSource: "", category: "", categoryDetail: "", categoryGuess: false, categoryRaw: "", categorySource: "", phone: "", hours: "", website: "", insta: "" };
 
     // 1) 座標がないリンクは、店名・住所から場所を探す（OpenStreetMap の Nominatim）。
-    //    探す順（3回まで）：「店名 住所」→ 住所だけ（店は座標の近くから、店名で探す。店名は OpenStreetMap に無いことが多いので、住所が一番確か）→ 店名だけ → 最初の2語。
-    //    見つけた場所は目安なので、その旨を知らせる
+    //    探す順（3回まで）：「店名 住所」→ 住所だけ（店は座標の近くから、店名で探す。店名は OpenStreetMap に無いことが多いので、住所が一番確か）
+    //    → 番地を除いた住所（町名まで。番地までは見つからないことが多い）→ 店名だけ → 最初の2語。見つけた場所は目安なので、その旨を知らせる
     let geocoded = false;
     if (out.lat == null && (parts.name || parts.address)) {
       const words = parts.name.split(/\s+/).filter(Boolean);
-      const tries = [...new Set([[parts.name, parts.address].filter(Boolean).join(" "), parts.address, parts.name, words.length > 2 ? words.slice(0, 2).join(" ") : ""].filter(Boolean))].slice(0, 3);
+      const addrArea = parts.address.replace(/[0-9０-９].*$/, ""); // 最初の数字から後ろ（番地）を除く
+      const tries = [...new Set([[parts.name, parts.address].filter(Boolean).join(" "), parts.address, addrArea.length >= 4 ? addrArea : "", parts.name, words.length > 2 ? words.slice(0, 2).join(" ") : ""].filter(Boolean))].slice(0, 3);
       for (const q of tries) {
         try {
           if (!geocoded && tries.indexOf(q) > 0) await pause(1100); // Nominatim は1秒に1回まで
@@ -63,12 +64,14 @@ async function handle(req) {
         Object.assign(out, { prefecture: rev.prefecture, city: rev.city, ward: rev.ward, town: rev.town });
       } catch { notes.push("住所（県・市区）を取得できませんでした"); }
 
-      // 3) 周り（150m）の店のデータから、店名が合う店を選ぶ。合う店が無ければ、別の店のデータは使わない
+      // 3) 周り（150m。目安の座標のときは400m）の店のデータから、店名が合う店を選ぶ。合う店が無ければ、別の店のデータは使わない
       //    （リンクに店名が無いときだけ、25m以内の店を使う。名前は推定として入れる）
       try {
-        const key = `https://cache.local/osm-near/v2?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}`;
+        // 座標がリンクにあるときは150m。店名・住所から探した目安の座標のときは400m（店の照合は店名が合うものだけなので、広げても別の店は使わない）
+        const radius = geocoded ? 400 : 150;
+        const key = `https://cache.local/osm-near/v3?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}&r=${radius}`;
         const near = await cachedSearch({ cache, key, run: async () => {
-          const els = await overpassFetch(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius: 150 }));
+          const els = await overpassFetch(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius }));
           return { els: els.map((e) => ({ el: e, tags: e.tags || {} })) };
         } }, hits);
         const shops = shopsOfElements(near.data.els.map((x) => x.el));
