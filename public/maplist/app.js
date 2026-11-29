@@ -494,9 +494,12 @@
     let kids = '';
     if (open) {
       const allOn = open.items.every((i) => sel.has(i));
-      kids = `<div class="kids-head"><span class="genre-sum">${esc(open.name)}の細かいジャンル</span><button class="btn small" data-act="gt-all-kids">${allOn ? '全てを外す' : '全てを選択'}</button></div>
+      kids = `<div class="kids-head"><span class="genre-sum">${esc(open.name)}の細かいジャンル</span><button class="btn small" data-act="gt-all-kids">${allOn ? 'この中を全部外す' : 'この中を全部選択'}</button></div>
         <div class="genre-kids" role="group" aria-label="${esc(open.name)}の細かいジャンル">${open.items.map((n) => `<button class="chip${sel.has(n) ? ' on' : ''}" data-act="gt-kid" data-name="${esc(n)}" aria-pressed="${sel.has(n)}">${esc(n)}</button>`).join('')}</div>`;
     }
+    const everyName = GENRE_GROUPS.flatMap((g) => g.items);
+    const genreAll = root.querySelector('#genreAll');
+    if (genreAll) genreAll.textContent = everyName.every((i) => sel.has(i)) ? '全てを外す' : '全てを選択';
     const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span><button class="btn small" data-act="gt-clear">ジャンルを全部外す</button></div>` : '';
     $('#s-ind').innerHTML = `
       <div class="gtabs" role="tablist" aria-label="業種">${tabs}</div>
@@ -1320,6 +1323,13 @@
       renderInd();
     },
     'gt-kid': (el) => { const n = el.dataset.name; state.pIndustries.has(n) ? state.pIndustries.delete(n) : state.pIndustries.add(n); renderInd(); },
+    // 業種の見出しの「全てを選択」：すべての大ジャンルの子ジャンルを全部選ぶ（もう一度で全部外す）
+    'gt-select-all': () => {
+      const every = GENRE_GROUPS.flatMap((g) => g.items);
+      const allOn = every.every((i) => state.pIndustries.has(i));
+      state.pIndustries = allOn ? new Set() : new Set(every);
+      renderInd();
+    },
     'gt-all-kids': () => {
       const open = GENRE_GROUPS.find((g) => g.name === genreOpen);
       if (!open) return;
