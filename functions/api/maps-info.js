@@ -72,7 +72,8 @@ async function handle(req) {
           return { els: els.map((e) => ({ el: e, tags: e.tags || {} })) };
         } }, hits);
         const shops = shopsOfElements(near.data.els.map((x) => x.el));
-        const s = pickShop(shops, parts.name, out.lat, out.lng);
+        // リンクに店名が無く、座標も店名・住所から探した目安のときは、近い店を「この店」とはしない（別の店の名前・業種を流用しない）
+        const s = !parts.name && geocoded ? null : pickShop(shops, parts.name, out.lat, out.lng);
         if (s) {
           shop = s;
           shopTags = near.data.els.find((x) => `osm:${x.el.type}/${x.el.id}` === s.id)?.tags || {};
