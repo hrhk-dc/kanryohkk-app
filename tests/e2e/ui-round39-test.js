@@ -60,6 +60,9 @@ const MIXED = [shop(0), shop(1, { website: 'https://example.com/x', name: 'サ�
 
     // 1) 並び順の初めの値：一覧＝おすすめ順、地図＝ルート順
     const activeSort = () => page.evaluate(() => document.querySelector('#mlSortBar [data-ml-sort].on')?.dataset.mlSort || '');
+    // 新しい検索は近い順で出る。一覧で見るを押すと、おすすめ順に切り替わる
+    await page.evaluate(() => document.getElementById('mlHost').shadowRoot.querySelector('#pView [data-v="list"]').click());
+    await wait(page, 600);
     const listSort = await activeSort();
     await page.evaluate(() => document.getElementById('mlHost').shadowRoot.querySelector('#pView [data-v="map"]').click());
     await wait(page, 900);
@@ -67,7 +70,7 @@ const MIXED = [shop(0), shop(1, { website: 'https://example.com/x', name: 'サ�
     await page.evaluate(() => document.getElementById('mlHost').shadowRoot.querySelector('#pView [data-v="list"]').click());
     await wait(page, 600);
     const backSort = await activeSort();
-    ok('一覧で見るのとき、並び順の初めはおすすめ順', listSort === 'rec', listSort);
+    ok('一覧で見るを押すと、並び順はおすすめ順', listSort === 'rec', listSort);
     ok('地図で見るを押すと、並び順はルート順に変わる', mapSort === 'route', mapSort);
     ok('一覧で見るに戻すと、並び順はおすすめ順に戻る', backSort === 'rec', backSort);
 
