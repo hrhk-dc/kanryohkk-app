@@ -106,12 +106,11 @@
   // ---------- 訪問NG（vla_blocks） ----------
   // ログイン中：Firestore（vla_blocks）。未ログイン：この端末の中だけに保存する
   const blockOf = (d) => ({ id: d.id, name: d.name || '', reason: d.reason || '', at: d.at || 0 });
-  // Firestore の書類の名前には「/」を使えない。店の id（例：osm:node/123）は「/」を含むので、書類の名前は符号化して作る
-  // 本当の id は書類の中（shopId）にも入れておき、一覧はそれを読む
+  // Firestore の書類の名前には「/」を使えない。店の id（例：osm:node/123）は「/」を含むので、書類の名前は符号化して作る。
+  // 本当の id は書類の名前（符号化されたもの）から戻す。書類の中に shopId 欄は作らない：
+  // 本番の firestore.rules（vla_blocks）は、書ける欄を name・reason・at・createdBy・createdByName だけに決めている
   const blockDocId = (id) => encodeURIComponent(String(id));
   const blockIdOf = (snapDoc) => {
-    const d = snapDoc.data ? snapDoc.data() : {};
-    if (d.shopId) return String(d.shopId);
     try { return decodeURIComponent(snapDoc.id); } catch (e) { return String(snapDoc.id); }
   };
 
@@ -132,7 +131,7 @@
     for (const b of list) {
       try {
         await f.fsM.setDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(b.id)), {
-          shopId: String(b.id), name: b.name || '', reason: b.reason || '', at: b.at || Date.now(),
+          name: b.name || '', reason: b.reason || '', at: b.at || Date.now(),
           createdBy: u.uid, createdByName: u.displayName || '',
         });
       } catch (e) { failed++; } // 1件の失敗で全体を止めない（失敗した分は端末の中に残す）
@@ -193,7 +192,7 @@
         return saveLocalBlocks(list);
       }
       await f.fsM.setDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(block.id)), {
-        shopId: String(block.id), name: block.name || '', reason: block.reason || '', at: block.at || Date.now(),
+        name: block.name || '', reason: block.reason || '', at: block.at || Date.now(),
         createdBy: u.uid, createdByName: u.displayName || '',
       });
       return listBlocks();
