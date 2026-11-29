@@ -18,7 +18,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
 const info = (name, category, guess = false) => ({ ok: true, name, lat: 35.662, lng: 139.699, prefecture: '東京都', city: '', ward: '渋谷区', town: '宇田川町', area: '東京都渋谷区', address: '東京都渋谷区宇田川町', category, categoryGuess: guess, categoryDetail: '', categoryRaw: '', categorySource: guess ? '推定：店名の言葉から' : 'OpenStreetMap のタグ', phone: '', hours: '', website: '', insta: '', notes: [] });
 
 async function open(browser, answer) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'Asia/Tokyo', locale: 'ja-JP' }); // 日本時間に固定（マップリストは日本時間で日付を数えるため。UTC のままだと、日本時間の0時〜9時にずれる）
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('ERR_FAILED')) errors.push(m.text()); });
