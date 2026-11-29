@@ -247,18 +247,17 @@
       <form id="visitForm" class="card" novalidate>
         <div class="card-head">
           <h2 id="visitFormTitle">訪問リストを入力</h2>
-          <a class="maplist-btn" href="https://maplist-app.pages.dev/" target="_blank" rel="noopener"><img class="maplist-ic" src="/icons/maplist-icon.png" alt="" width="26" height="26">Maplist</a>
         </div>
         <label>訪問日
           <input type="date" id="visitDate" required>
         </label>
         <div class="bulk-box" id="bulkBox">
-          <label for="bulkLinks" class="bulk-label"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></svg>Googleマップのリンクを貼り付けるだけでOK（1件でも、何件まとめてでも）</label>
-          <textarea id="bulkLinks" rows="3" placeholder="ここにリンクを貼り付け&#10;https://maps.app.goo.gl/xxxx&#10;https://maps.app.goo.gl/yyyy&#10;（LINEのメッセージをそのまま貼ってもOK）"></textarea>
+          <label for="bulkLinks" class="bulk-label"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></svg>Googleマップの長いURLを貼り付けるだけでOK（1件でも、何件まとめてでも）</label>
+          <textarea id="bulkLinks" rows="3" placeholder="ここにURLを貼り付け&#10;https://www.google.com/maps/place/…&#10;https://www.google.com/maps/place/…&#10;（LINEのメッセージをそのまま貼ってもOK）"></textarea>
           <div class="btn-row">
             <button class="btn small primary" type="button" id="bulkPaste"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="3"/><path d="M9 4.5V3.8c0-.7.5-1.3 1.2-1.3h3.6c.7 0 1.2.6 1.2 1.3v.7M8.5 11h7M8.5 15h4.5"/></svg>貼り付け</button>
           </div>
-          <p class="hint">貼り付けると、<b>リンク1つにつき1件</b>のカードを作ります。<br>店舗名・住所・営業時間などは自動で入ります。<br>間違っていたら、カードの中で直接書き換えられます。<br>案件番号は、保存したときに自動で付きます。</p>
+          <p class="hint">貼るのは、Googleマップで店を開いたときの<b>長いURL</b>（https://www.google.com/maps/… で始まるもの）です。「共有」で出る短いリンク（maps.app.goo.gl）は読めません。<br>貼り付けると、<b>URL1つにつき1件</b>のカードを作ります。<br>店舗名・住所・営業時間などは自動で入ります。<br>間違っていたら、カードの中で直接書き換えられます。<br>案件番号は、保存したときに自動で付きます。</p>
         </div>
         <div id="visitRows"></div>
         <p id="visitError" class="error"></p>
@@ -447,9 +446,9 @@
 
         <h3>訪問リストの作り方</h3>
         <ol>
-          <li>Googleマップでお店を開き、「共有」から「リンクをコピー」します。</li>
-          <li>訪問リストの「貼り付け」を押すと、リンク1つにつき1件のカードができます。店舗名・住所・営業時間などは自動で入ります。</li>
-          <li>リンクがないお店は「リンクなしで手入力」から、店舗名などを直接入力できます。</li>
+          <li>Googleマップでお店を開き、アドレスバーの長いURL（https://www.google.com/maps/… で始まるもの）をコピーします。「共有」で出る短いリンク（maps.app.goo.gl）は読めません。</li>
+          <li>訪問リストの「貼り付け」を押すと、URL1つにつき1件のカードができます。店舗名・住所・営業時間などは自動で入ります。</li>
+          <li>URLがないお店は「リンクなしで手入力」から、店舗名などを直接入力できます。</li>
           <li>訪問日を入れて「まとめて保存」を押します。案件番号は保存するときに自動で付きます。</li>
         </ol>
 

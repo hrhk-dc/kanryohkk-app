@@ -481,8 +481,16 @@
   let genreOpen = null;    // 開いている大タブ（押すと、その子ジャンルの小タブが出る）
   // 業種：横にスクロールする大タブ（全て・飲食店・飲食店以外・美容院…）。大タブを選ぶと、その下に子ジャンルの小タブが出る
   function renderInd() {
-    const hint = { food: '飲食店だけを探します', other: '飲食店以外を探します', all: '飲食店と、それ以外の店を探します' }[state.category];
     const sel = state.pIndustries;
+    // 説明は、今開いている大タブと、実際の絞り込み（選んだ細かいジャンルがあればそれだけ。なければ大タブの区分）に合わせる
+    const openGroup = GENRE_GROUPS.find((g) => g.name === genreOpen);
+    const hint = sel.size
+      ? `選んだ${sel.size}件のジャンルの店を探します`
+      : !openGroup
+        ? '飲食店と、それ以外の店を探します'
+        : state.category === 'food'
+          ? '飲食店を探します。細かいジャンルを選ぶと、その店だけに絞ります'
+          : `細かいジャンルを選ぶと、${openGroup.name}の店に絞ります。選ぶまでは、飲食店以外の店すべてです`;
     const food = GENRE_GROUPS[0], rest = GENRE_GROUPS.slice(1);
     const tab = (on, attrs, label, n = 0) => `<button class="gtab${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${n ? `<span class="genre-n">${n}</span>` : ''}</button>`;
     const countOf = (g) => g.items.filter((i) => sel.has(i)).length;
