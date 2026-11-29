@@ -51,7 +51,7 @@ async function handle(req) {
     if (out.lat != null && out.lng != null) {
       try {
         if (geocoded) await pause(1100);
-        const a = await cachedSearch({ cache, key: `https://cache.local/nominatim-addr/v1?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}`, run: () => reverseAddressOsm(out.lat, out.lng) }, hits);
+        const a = await cachedSearch({ cache, key: `https://cache.local/nominatim-addr/v2?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}`, run: () => reverseAddressOsm(out.lat, out.lng) }, hits);
         Object.assign(out, { prefecture: a.data.prefecture, city: a.data.city, ward: a.data.ward, town: a.data.town });
         // 住所は「県・市・区・町」をつなげる（Nominatim の表示名は、近くの別の店の名前が先頭に付くことがある）
         out.address = [a.data.prefecture, a.data.city, a.data.ward, a.data.town].filter(Boolean).join("") || a.data.display;
