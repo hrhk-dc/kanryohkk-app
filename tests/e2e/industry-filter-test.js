@@ -36,6 +36,8 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
   const inSr = (fn, arg) => page.evaluate(fn, arg);
   const shownIndustries = () => page.evaluate(() => [...(document.getElementById('mlHost').shadowRoot.querySelectorAll('#pList .tag') || [])].map((t) => t.textContent.trim()));
   const clickAct = (act, sel) => page.evaluate(([a, s]) => document.getElementById('mlHost').shadowRoot.querySelector(`[data-act="${a}"]${s || ''}`)?.click(), [act, sel || '']);
+  // 全部外す：右上の「全てを外す」（2回押すと、選びが空になる）
+  const clearAll = () => page.evaluate(() => (() => { const r = document.getElementById('mlHost').shadowRoot; r.querySelector('#genreAll').click(); if (r.querySelector('#genreAll').textContent.trim() === '全てを外す') r.querySelector('#genreAll').click(); })());
   const goTab = (nav) => page.evaluate((n) => document.querySelector(`#mainNav .ml-tab[data-ml-nav="${n}"]`)?.click(), nav);
   try {
     await page.goto(`${BASE}/index.html`, { waitUntil: 'domcontentloaded' });
@@ -58,7 +60,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
 
     // 2) 大ジャンル「飲食店」→ 子「寿司・割烹」
     await goTab('search'); await page.waitForTimeout(300);
-    await clickAct('gt-clear'); await page.waitForTimeout(150);
+    await clearAll(); await page.waitForTimeout(150);
     await clickAct('gt-genre', '[data-name="飲食店"]'); await page.waitForTimeout(200);
     await clickAct('gt-kid', '[data-name="寿司・割烹"]'); await page.waitForTimeout(200);
     await goTab('proposal'); await page.waitForTimeout(500);
@@ -67,7 +69,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
 
     // 3) 大ジャンル「その他」にない業種（学習塾）を、大ジャンル「美容院」の中で選んだ後
     await goTab('search'); await page.waitForTimeout(300);
-    await clickAct('gt-clear'); await page.waitForTimeout(150);
+    await clearAll(); await page.waitForTimeout(150);
     await clickAct('gt-genre', '[data-name="教室・スクール"]'); await page.waitForTimeout(200);
     await clickAct('gt-kid', '[data-name="学習塾（個別指導・小中高）"]'); await page.waitForTimeout(200);
     await goTab('proposal'); await page.waitForTimeout(500);
@@ -75,7 +77,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     ok('教室→学習塾を選ぶと、学習塾だけが出る', c.length === 1 && c[0] === '学習塾（個別指導・小中高）', JSON.stringify(c));
     // 4) 飲食店で寿司を選んだあと、美容院の大タブを開く（寿司は美容院の中に無い）
     await goTab('search'); await page.waitForTimeout(300);
-    await clickAct('gt-clear'); await page.waitForTimeout(150);
+    await clearAll(); await page.waitForTimeout(150);
     await clickAct('gt-genre', '[data-name="飲食店"]'); await page.waitForTimeout(200);
     await clickAct('gt-kid', '[data-name="寿司・割烹"]'); await page.waitForTimeout(200);
     await clickAct('gt-genre', '[data-name="美容・理容"]'); await page.waitForTimeout(200);
@@ -88,7 +90,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
 
     // 5) 寿司を選んだまま、再読み込み（保存された状態が戻る）
     await goTab('search'); await page.waitForTimeout(300);
-    await clickAct('gt-clear'); await page.waitForTimeout(150);
+    await clearAll(); await page.waitForTimeout(150);
     await clickAct('gt-genre', '[data-name="飲食店"]'); await page.waitForTimeout(200);
     await clickAct('gt-kid', '[data-name="寿司・割烹"]'); await page.waitForTimeout(800);
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -99,7 +101,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     ok('再読み込み後も、寿司だけが出る', e.length === 1 && e[0] === '寿司・割烹', JSON.stringify(e));
     // 6) 飲食店で検索したあと、美容院に変えたとき、提案の見出し（何を探したか）が今の選びと合うか
     await goTab('search'); await page.waitForTimeout(300);
-    await clickAct('gt-clear'); await page.waitForTimeout(150);
+    await clearAll(); await page.waitForTimeout(150);
     await clickAct('gt-all'); await page.waitForTimeout(150);
     await clickAct('gt-genre', '[data-name="飲食店"]'); await page.waitForTimeout(200);
     await clickAct('run-search'); await page.waitForTimeout(1200);
@@ -114,7 +116,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
 
     // 7) 飲食店を開いたあと「全てを選択」：全部の業種が選ばれたので、提案は4件すべて出る
     await goTab('search'); await page.waitForTimeout(300);
-    await clickAct('gt-clear'); await page.waitForTimeout(150);
+    await clearAll(); await page.waitForTimeout(150);
     await clickAct('gt-genre', '[data-name="飲食店"]'); await page.waitForTimeout(150);
     await clickAct('gt-select-all'); await page.waitForTimeout(200);
     await goTab('proposal'); await page.waitForTimeout(500);

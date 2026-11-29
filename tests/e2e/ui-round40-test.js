@@ -103,7 +103,7 @@ const SHOPS = [
     // 4) ジャンルを全部外すと、4件に戻る（追加の検索はしない）
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click());
     await wait(page, 500);
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-clear"]').click());
+    await sr(() => { const r = document.getElementById('mlHost').shadowRoot; r.querySelector('#genreAll').click(); if (r.querySelector('#genreAll').textContent.trim() === '全てを外す') r.querySelector('#genreAll').click(); });
     await wait(page, 300);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="run-search"]').click());
     await wait(page, 800);

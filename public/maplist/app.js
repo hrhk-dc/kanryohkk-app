@@ -508,7 +508,8 @@
     const everyName = GENRE_GROUPS.flatMap((g) => g.items);
     const genreAll = root.querySelector('#genreAll');
     if (genreAll) genreAll.textContent = everyName.every((i) => sel.has(i)) ? '全てを外す' : '全てを選択';
-    const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span><button class="btn small" data-act="gt-clear">ジャンルを全部外す</button></div>` : '';
+    // 「○件 選択中」は残す（全部外すのは、右上の「全てを外す」だけ）
+    const picked = sel.size ? `<div class="stack-row"><span class="genre-sum">${sel.size}件 選択中</span></div>` : '';
     // 検索画面と提案リスト（絞り込み）で、同じ業種の区分を出す。描くのは今見えている画面の方だけ（もう一方は空にする）。
     // どちらで選んでも、同じ選びになる
     const html = `
@@ -1369,7 +1370,6 @@
       open.items.forEach((i) => (allOn ? state.pIndustries.delete(i) : state.pIndustries.add(i)));
       renderInd();
     },
-    'gt-clear': () => { state.pIndustries = new Set(); state.category = 'all'; renderInd(); },
     'open-only': () => { state.openOnly = !state.openOnly; renderProposal(); },
     'p-expand': (el) => {
       const id = el.dataset.id, k = el.dataset.k;
