@@ -55,10 +55,10 @@ const wait = (page, ms) => page.waitForTimeout(ms);
     // 1) 半径は4択（1km・2km・3km・5km）。業種は「全て・飲食店・飲食店以外」
     const choices = await sr(() => ({
       radius: [...document.getElementById('mlHost').shadowRoot.querySelectorAll('[data-act="radius"]')].map((b) => b.textContent.trim()),
-      ind: [...document.getElementById('mlHost').shadowRoot.querySelectorAll('#s-ind .gtab')].map((b) => b.textContent.trim()).slice(0, 3),
+      ind: [...document.getElementById('mlHost').shadowRoot.querySelectorAll('#s-ind .gtab')].map((b) => b.textContent.trim()).slice(0, 2),
     }));
     ok('半径は4択：1km・2km・3km・5km', choices.radius.join('/') === '1km/2km/3km/5km', choices.radius.join('/'));
-    ok('業種は3択の並び：全て・飲食店・飲食店以外', choices.ind.join('/') === '全て/飲食店/飲食店以外', choices.ind.join('/'));
+    ok('業種の大タブの最初は、全て・飲食店（飲食店以外のタブはない）', choices.ind.join('/') === '全て/飲食店', choices.ind.join('/'));
 
     // 2) 地図：対話式（Leaflet）。タイルを読み、店の番号ピンが並ぶ
     await sr(() => {

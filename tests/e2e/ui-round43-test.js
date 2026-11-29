@@ -15,10 +15,10 @@ const wait = (page, ms) => page.waitForTimeout(ms);
 
 const ALL = { mon: '11:00〜21:00', tue: '11:00〜21:00', wed: '11:00〜21:00', thu: '11:00〜21:00', fri: '11:00〜21:00', sat: '11:00〜21:00', sun: '11:00〜21:00' };
 const SHOPS = [
-  { id: 'a', name: 'ヘアA', industry: '美容室（ヘア）', lat: 35.6605 },
-  { id: 'b', name: '寿司B', industry: '寿司・割烹', lat: 35.6610 },
-  { id: 'c', name: '理容C', industry: '理容室・バーバー', lat: 35.6620 },
-  { id: 'd', name: 'ネイルD', industry: 'ネイル・まつげ', lat: 35.6630 },
+  { id: 'a', name: 'ヘアA', industry: '美容室（ヘア）', group: 'other', lat: 35.6605 },
+  { id: 'b', name: '寿司B', industry: '寿司・割烹', group: 'food', lat: 35.6610 },
+  { id: 'c', name: '理容C', industry: '理容室・バーバー', group: 'other', lat: 35.6620 },
+  { id: 'd', name: 'ネイルD', industry: 'ネイル・まつげ', group: 'other', lat: 35.6630 },
 ].map((s) => ({ ...s, lng: 139.70, address: '東京都テスト区1-1', hours: ALL, phone: '03-0000-0000', website: '', insta: '', visited: false }));
 
 (async () => {
@@ -56,7 +56,7 @@ const SHOPS = [
       const cs = getComputedStyle(t);
       return { overflowX: cs.overflowX, scrollW: t.scrollWidth, clientW: t.clientWidth, tabs: t.querySelectorAll('.gtab').length, sel: !!document.getElementById('mlHost').shadowRoot.querySelector('.gtabs .gtab.on') };
     });
-    ok('大タブは横スクロール（はみ出す分は横へ）', row.overflowX === 'auto' && row.scrollW > row.clientW && row.tabs === 14, JSON.stringify(row));
+    ok('大タブは横スクロール（はみ出す分は横へ）', row.overflowX === 'auto' && row.scrollW > row.clientW && row.tabs === 13, JSON.stringify(row));
 
     // 2) 美容院を押すと、子ジャンルの小タブが出る（全てを選択のボタンも）
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容院"]').click());

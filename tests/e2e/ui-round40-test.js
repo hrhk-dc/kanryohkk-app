@@ -16,10 +16,10 @@ const wait = (page, ms) => page.waitForTimeout(ms);
 const ALL = { mon: '11:00〜21:00', tue: '11:00〜21:00', wed: '11:00〜21:00', thu: '11:00〜21:00', fri: '11:00〜21:00', sat: '11:00〜21:00', sun: '11:00〜21:00' };
 // 中心（35.66, 139.70）からの距離の順：寿司A(約55m)・寿司B(約110m)・カフェC(約220m)・カフェD(約330m)
 const SHOPS = [
-  { id: 'a', name: '寿司A', industry: '寿司・割烹', lat: 35.6605, lng: 139.70, dist: 55 },
-  { id: 'b', name: 'カフェD', industry: 'カフェ・喫茶', lat: 35.6630, lng: 139.70, dist: 330 },
-  { id: 'c', name: '寿司B', industry: '寿司・割烹', lat: 35.6610, lng: 139.70, dist: 110 },
-  { id: 'd', name: 'カフェC', industry: 'カフェ・喫茶', lat: 35.6620, lng: 139.70, dist: 220 },
+  { id: 'a', name: '寿司A', industry: '寿司・割烹', group: 'food', lat: 35.6605, lng: 139.70, dist: 55 },
+  { id: 'b', name: 'カフェD', industry: 'カフェ・喫茶', group: 'food', lat: 35.6630, lng: 139.70, dist: 330 },
+  { id: 'c', name: '寿司B', industry: '寿司・割烹', group: 'food', lat: 35.6610, lng: 139.70, dist: 110 },
+  { id: 'd', name: 'カフェC', industry: 'カフェ・喫茶', group: 'food', lat: 35.6620, lng: 139.70, dist: 220 },
 ].map((s) => ({ ...s, address: '東京都テスト区1-1', hours: ALL, phone: '03-0000-0000', website: '', insta: '', visited: false }));
 
 (async () => {

@@ -488,7 +488,6 @@
     const tabs = [
       tab(state.category === 'all' && genreOpen === null, 'data-act="gt-all"', '全て'),
       tab(genreOpen === food.name, `data-act="gt-genre" data-name="${esc(food.name)}"`, food.name, countOf(food)),
-      tab(state.category === 'other' && genreOpen === null, 'data-act="gt-other"', '飲食店以外'),
       ...rest.map((g) => tab(genreOpen === g.name, `data-act="gt-genre" data-name="${esc(g.name)}"`, g.name, countOf(g))),
     ].join('');
     const open = GENRE_GROUPS.find((g) => g.name === genreOpen);
@@ -1313,7 +1312,6 @@
     'go-list': () => go('list'),
     'p-sort': (el) => { state.pSort = el.dataset.v; renderProposal(); },
     'gt-all': () => { state.category = 'all'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
-    'gt-other': () => { state.category = 'other'; genreOpen = null; state.pIndustries = new Set(); renderInd(); },
     // 大タブ（ジャンル）：開く・閉じる。飲食店は「飲食店だけ」の検索区分にもなる（3択の飲食店を兼ねる）。ほかの大タブは検索の区分を変えない
     'gt-genre': (el) => {
       const n = el.dataset.name;
