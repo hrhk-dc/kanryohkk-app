@@ -1,4 +1,4 @@
-// Round 43：業種の選び方（UI）：大タブを横にスクロールして選ぶ・子ジャンルは小タブ・「まとめて選択」（390px・変更箇所だけ）
+// Round 43：業種の選び方（UI）：大タブを横にスクロールして選ぶ・子ジャンルは小タブ・「全てを選択」（390px・変更箇所だけ）
 // 絞り込みは取得済みの結果だけ（ml-search を呼ばない）。Firebase は偽物、API は差し替える
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -58,7 +58,7 @@ const SHOPS = [
     });
     ok('大タブは横スクロール（はみ出す分は横へ）', row.overflowX === 'auto' && row.scrollW > row.clientW && row.tabs === 14, JSON.stringify(row));
 
-    // 2) 美容院を押すと、子ジャンルの小タブが出る（まとめて選択のボタンも）
+    // 2) 美容院を押すと、子ジャンルの小タブが出る（全てを選択のボタンも）
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容院"]').click());
     await wait(page, 300);
     const kids = await sr(() => {
@@ -66,17 +66,17 @@ const SHOPS = [
       return { kids: [...r.querySelectorAll('.genre-kids .chip')].map((c) => c.dataset.name), btn: r.querySelector('[data-act="gt-all-kids"]')?.textContent.trim() || '' };
     });
     ok('美容院の子ジャンルが小タブで出る（3つ）', kids.kids.join('/') === '美容室（ヘア）/ネイル・まつげ/エステ・脱毛', kids.kids.join('/'));
-    ok('「まとめて選択」のボタンが出る', kids.btn === 'まとめて選択', kids.btn);
+    ok('「全てを選択」のボタンが出る', kids.btn === '全てを選択', kids.btn);
 
-    // 3) まとめて選択：子ジャンルが全部選ばれる → 数の印・ボタンの文字が変わる → もう一度で外れる
+    // 3) 全てを選択：子ジャンルが全部選ばれる → 数の印・ボタンの文字が変わる → もう一度で外れる
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').click());
     await wait(page, 300);
     const all1 = await sr(() => {
       const r = document.getElementById('mlHost').shadowRoot;
       return { on: [...r.querySelectorAll('.genre-kids .chip.on')].length, badge: r.querySelector('.gtab[data-name="美容院"] .genre-n')?.textContent, btn: r.querySelector('[data-act="gt-all-kids"]').textContent.trim() };
     });
-    ok('まとめて選択で、子ジャンル3つが全部選ばれる（美容院の数は3）', all1.on === 3 && all1.badge === '3', JSON.stringify(all1));
-    ok('ボタンの文字は「まとめて外す」に変わる', all1.btn === 'まとめて外す', all1.btn);
+    ok('全てを選択で、子ジャンル3つが全部選ばれる（美容院の数は3）', all1.on === 3 && all1.badge === '3', JSON.stringify(all1));
+    ok('ボタンの文字は「全てを外す」に変わる', all1.btn === '全てを外す', all1.btn);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-all-kids"]').click());
     await wait(page, 300);
     const all2 = await sr(() => document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip.on').length);
@@ -100,7 +100,7 @@ const SHOPS = [
     const badges = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.gtab .genre-n')].map((n) => n.parentElement.dataset.name + ':' + n.textContent));
     ok('別の大タブを選んでも、前に選んだ美容の印は残る', badges.includes('美容院:1') && badges.includes('飲食店:1'), badges.join(','));
 
-    // 6) 画面（確認用）：大タブ・子ジャンル・まとめて選択（検索の画面に戻してから）
+    // 6) 画面（確認用）：大タブ・子ジャンル・全てを選択（検索の画面に戻してから）
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click());
     await wait(page, 500);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容院"]').click());
