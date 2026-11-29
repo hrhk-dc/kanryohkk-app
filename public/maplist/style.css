@@ -255,6 +255,8 @@ button:disabled { opacity: .45; cursor: default; }
 .dock .view-seg { flex: 1; background: #0B0D12; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); } /* 中の文字が透けないように、純黒の台（DESIGN.md の押せるものの色） */
 /* 「提案リストを作る」は、横いっぱいではなく、少しだけ短く（Round 27） */
 .dock .btn.wide { max-width: 330px; margin: 0 auto; }
+/* 検索画面の「提案リストを作る」だけ、下のタブとの間を少し広げる（ドックを10px上げる） */
+.dock.search-dock { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .tabs {
   position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 6;
   height: 62px; border-radius: 31px; display: grid; grid-template-columns: repeat(4, 1fr);
