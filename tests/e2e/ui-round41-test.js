@@ -53,23 +53,23 @@ const SHOPS = [
     await wait(page, 500);
 
     // 1) 大きなジャンルは12、この順
-    const big = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-big')].map((b) => b.dataset.name));
-    ok('大きなジャンルは12、この順で出る', big.join('/') === '飲食店/美容院/理容室/アパレル/整体/整骨院/不動産/建築/土木/教室/スクール/その他', big.join('/'));
+    const big = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.gtabs .gtab')].map((b) => (b.firstChild.textContent || '').trim()));
+    ok('業種の大タブ：全て・飲食店・飲食店以外と、12の大きなジャンル（この順）', big.join('/') === '全て/飲食店/飲食店以外/美容院/理容室/アパレル/整体/整骨院/不動産/建築/土木/教室/スクール/その他', big.join('/'));
     ok('大きなジャンルを押す前は、細かいジャンルは出ない', (await sr(() => !document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids'))) === true);
 
     // 2) 美容院を押すと、その子ジャンルだけが出る
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-big[data-name="美容院"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="美容院"]').click());
     await wait(page, 300);
     const beauty = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip')].map((c) => c.dataset.name));
     ok('美容院の子ジャンルは、美容室（ヘア）・ネイル・まつげ・エステ・脱毛', beauty.join('/') === '美容室（ヘア）/ネイル・まつげ/エステ・脱毛', beauty.join('/'));
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids [data-name="美容室（ヘア）"]').click());
     await wait(page, 200);
     // 3) 理容室の子を選ぶ（別の大きなジャンル）→ 両方の選びが残り、数の印が付く
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-big[data-name="理容室"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="理容室"]').click());
     await wait(page, 200);
     await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids [data-name="理容室・バーバー"]').click());
     await wait(page, 200);
-    const badges = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-big .genre-n')].map((n) => n.textContent + ':' + n.parentElement.dataset.name));
+    const badges = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.gtab .genre-n')].map((n) => n.textContent + ':' + n.parentElement.dataset.name));
     ok('選んだ子ジャンルの数が、大きなジャンルの右に出る（美容院1・理容室1）', badges.includes('1:美容院') && badges.includes('1:理容室'), badges.join(','));
     const kidsOfRiyo = await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-kids [data-name="理容室・バーバー"]').classList.contains('on'));
     ok('選んだ子ジャンルには印（on）が付く', kidsOfRiyo === true, String(kidsOfRiyo));
@@ -85,13 +85,13 @@ const SHOPS = [
     // 5) 全部外す
     await page.evaluate(() => document.querySelector('#mainNav [data-ml-nav="search"]').click());
     await wait(page, 400);
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="s-genre-clear"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('[data-act="gt-clear"]').click());
     await wait(page, 200);
     const cleared = await sr(() => document.querySelectorAll('#mlHost .genre-n').length);
     ok('全部外すと、数の印も消える', cleared === 0, String(cleared));
 
     // 6) 画面（確認用）
-    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.genre-big[data-name="スクール"]').click());
+    await sr(() => document.getElementById('mlHost').shadowRoot.querySelector('.gtab[data-name="スクール"]').click());
     await wait(page, 300);
     const school = await sr(() => [...document.getElementById('mlHost').shadowRoot.querySelectorAll('.genre-kids .chip')].map((c) => c.dataset.name));
     ok('スクールの子ジャンルは、スクール（語学・教習・専門）', school.join('/') === 'スクール（語学・教習・専門）', school.join('/'));

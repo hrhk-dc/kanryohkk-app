@@ -514,3 +514,19 @@ button:disabled { opacity: .45; cursor: default; }
 .genre-big { min-height: 40px; }
 .genre-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: rgba(255, 255, 255, .14); font-size: 11px; font-weight: 700; }
 .genre-kids { margin-top: 8px; }
+
+/* 業種の大タブ（横にスクロール）。選ばれているものは虹色の細い縁＋白文字（DESIGN.md の選ばれている形） */
+.gtabs { display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 4px 2px 8px; margin: 8px -2px 0; }
+.gtabs::-webkit-scrollbar { display: none; }
+.gtab {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; margin: 0;
+  border: 1.5px solid rgba(255, 255, 255, .12); border-radius: 999px; background: #0B0D12; color: var(--sub);
+  font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.gtab.on {
+  border-color: transparent; color: #fff;
+  background: linear-gradient(#0B0D12, #0B0D12) padding-box, linear-gradient(135deg, #3FF0FF, #8F72FF 52%, #FF4F9A) border-box;
+}
+.gtab:active { transform: scale(.97); }
+.gtab .genre-n { margin-left: 0; }
+.kids-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
