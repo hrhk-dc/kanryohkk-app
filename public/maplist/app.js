@@ -1018,7 +1018,8 @@
     } catch (e) {
       // 保存できなかったときは、登録できたように見せない（シートは開いたまま）
       console.error('訪問NGの保存に失敗', e);
-      toast('保存できませんでした。もう一度お試しください');
+      // 原因の見分けに、エラーの種類（例：permission-denied）を出す
+      toast(`保存できませんでした（${(e && (e.code || e.name)) || '原因不明'}）。もう一度お試しください`);
       return;
     }
     state.pool = state.pool.filter((x) => x.id !== id);
@@ -1047,7 +1048,7 @@
       state.blocks = await D.removeBlock(id);
     } catch (e) {
       console.error('訪問NGの解除に失敗', e);
-      toast('解除できませんでした。もう一度お試しください');
+      toast(`解除できませんでした（${(e && (e.code || e.name)) || '原因不明'}）。もう一度お試しください`);
       return;
     }
     toast('解除しました（次の検索から表示されます）');
