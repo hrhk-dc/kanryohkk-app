@@ -992,7 +992,7 @@
     openSheet('訪問NGに登録', `<p class="sub">${esc(s.name)}</p>
       <p class="hint">登録すると、以降の提案から永久に除外されます。</p>
       <div class="stack">
-        ${REASONS_BLOCK.map((r) => `<button class="btn wide" data-act="block-reason" data-id="${id}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}
+        ${REASONS_BLOCK.map((r) => `<button class="btn wide" data-act="block-reason" data-id="${esc(id)}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}
         <button class="btn text wide" data-close>スキップ</button>
       </div>`);
   }
@@ -1000,7 +1000,14 @@
   async function doBlock(id, reason) {
     const s = findShop(id);
     if (!s) return;
-    state.blocks = await D.addBlock({ id, name: s.name, reason, at: Date.now() });
+    try {
+      state.blocks = await D.addBlock({ id, name: s.name, reason, at: Date.now() });
+    } catch (e) {
+      // 保存できなかったときは、登録できたように見せない（シートは開いたまま）
+      console.error('訪問NGの保存に失敗', e);
+      toast('保存できませんでした。もう一度お試しください');
+      return;
+    }
     state.pool = state.pool.filter((x) => x.id !== id);
     closeSheet();
     toast('訪問NGに登録しました');
@@ -1009,7 +1016,12 @@
 
   async function openBlockList() {
     if (!state.user) return openLoginPrompt('訪問NGの一覧は、ログインすると見られます。');
-    state.blocks = await D.getBlocks();
+    try {
+      state.blocks = await D.getBlocks();
+    } catch (e) {
+      console.error('訪問NG一覧の読み込みに失敗', e);
+      return openSheet('訪問NG一覧', '<p class="hint">一覧を読み込めませんでした。少し待ってから開き直してください</p>');
+    }
     const body = state.blocks.length
       ? `<ul class="blist">${state.blocks.map((b) => `<li><div><b>${esc(b.name)}</b><small>${esc(b.reason)}</small></div>
           <button class="btn small" data-act="unblock" data-id="${esc(b.id)}">解除</button></li>`).join('')}</ul>`
@@ -1018,7 +1030,13 @@
   }
 
   async function unblock(id) {
-    state.blocks = await D.removeBlock(id);
+    try {
+      state.blocks = await D.removeBlock(id);
+    } catch (e) {
+      console.error('訪問NGの解除に失敗', e);
+      toast('解除できませんでした。もう一度お試しください');
+      return;
+    }
     toast('解除しました（次の検索から表示されます）');
     renderSearchBlocks();
     openBlockList();
