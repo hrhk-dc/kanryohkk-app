@@ -251,7 +251,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     ok('完了報告に戻る：完了報告の画面・タイトルに戻る', !dcState.mode && dcState.title === 'DC 完了報告' && dcState.appVisible, JSON.stringify(dcState));
     await page.click('#menuBtn'); await page.waitForTimeout(250);
     await page.click('#menuPanel [data-menu-tab="visits"]'); await page.waitForTimeout(400);
-    await page.click('#visitShowAll'); await page.waitForTimeout(400);
+    await page.click('#visitDaySeg [data-vday="all"]'); await page.waitForTimeout(400);
     const dcList = await page.textContent('#visitList');
     ok('完了報告の訪問リストに、マップリストで入れた店が出る（同じデータ）', dcList.includes('テスト寿司店'), dcList.slice(0, 120));
     ok('完了報告の訪問リストに、マップリストの内部項目（ml_）は出ない', !dcList.includes('マップリストの店情報') && !dcList.includes('マップリストID'), '');

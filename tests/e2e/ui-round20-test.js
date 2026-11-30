@@ -126,7 +126,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     await page.waitForTimeout(700);
     await page.click('#menuBtn'); await page.waitForTimeout(250);
     await page.click('#menuPanel [data-menu-tab="visits"]'); await page.waitForTimeout(400);
-    await page.click('#visitShowAll'); await page.waitForTimeout(400);
+    await page.click('#visitDaySeg [data-vday="all"]'); await page.waitForTimeout(400);
     const dcList = await page.textContent('#visitList');
     ok('完了報告の訪問リスト：手で入れた訪問も出る（変わらない）', dcList.includes('DC手入力店'), dcList.slice(0, 120));
     ok('完了報告の訪問リスト：マップリストの店も出る（変わらない）', dcList.includes('テスト寿司店'), dcList.slice(0, 120));
