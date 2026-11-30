@@ -1941,9 +1941,27 @@ $("#visitForm").addEventListener("submit", async (e) => {
 });
 
 /* ---------- 翌日訪問リスト：一覧 ---------- */
+// 訪問日の選び：すべての日付・日付を選ぶ（カレンダー）・今日・明日。選んでいる日付は「日付を選ぶ」の文字に出す（例：11/30）
+const visitMD = (ymdStr) => (ymdStr ? `${Number(ymdStr.slice(5, 7))}/${Number(ymdStr.slice(8, 10))}` : "");
+function renderVisitDaySeg() {
+  const f = $("#visitFilterDate").value;
+  const mode = !f ? "all" : f === today() ? "today" : f === tomorrow() ? "tomorrow" : "pick";
+  document.querySelectorAll("#visitDaySeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.vday === mode));
+  $("#visitPickBtn").textContent = mode === "pick" ? visitMD(f) : "日付を選ぶ";
+}
+function openVisitPicker() {
+  const inp = $("#visitFilterDate");
+  try { inp.showPicker(); } catch (e) { inp.focus(); inp.click(); }   // showPicker が無い端末は、入力欄を直接開く
+}
+$("#visitDaySeg").addEventListener("click", (e) => {
+  const b = e.target.closest(".seg-btn");
+  if (!b) return;
+  const m = b.dataset.vday;
+  if (m === "pick") { openVisitPicker(); return; }
+  $("#visitFilterDate").value = m === "all" ? "" : m === "today" ? today() : tomorrow();   // 「すべて・今日・明日」は、日付の指定を解除する
+  renderVisitList();
+});
 $("#visitFilterDate").addEventListener("change", renderVisitList);
-$("#visitShowTomorrow").addEventListener("click", () => { $("#visitFilterDate").value = tomorrow(); renderVisitList(); });
-$("#visitShowAll").addEventListener("click", () => { $("#visitFilterDate").value = ""; renderVisitList(); });
 
 $("#visitSort").addEventListener("change", renderVisitList);
 
@@ -2158,6 +2176,7 @@ $("#visitList").addEventListener("click", (e) => {
 
 function renderVisitList() {
   if (!currentUser) return;
+  renderVisitDaySeg();
   updateCaseNoList();
   refreshPersonOptions();
   refreshIndustryOptions();

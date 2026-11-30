@@ -278,9 +278,6 @@
           <label>業種
             <select id="visitIndustry"><option value="">すべての業種</option></select>
           </label>
-          <label>表示する訪問日
-            <input type="date" id="visitFilterDate">
-          </label>
           <label>並び順
             <select id="visitSort">
               <option value="caseDesc">案件番号が新しい順</option>
@@ -291,9 +288,14 @@
               <option value="manual">手動（上へ・下へのボタンで並べ替え）</option>
             </select>
           </label>
-          <div class="btn-row">
-            <button class="btn small" type="button" id="visitShowTomorrow">明日</button>
-            <button class="btn small" type="button" id="visitShowAll">すべての日付</button>          </div>
+          <!-- 訪問日の絞り込み：すべての日付・日付を選ぶ（カレンダー）・今日・明日。選んだ日付は「日付を選ぶ」の文字に出す -->
+          <div class="seg" id="visitDaySeg">
+            <button type="button" class="seg-btn" data-vday="all">すべての日付</button>
+            <button type="button" class="seg-btn" data-vday="pick" id="visitPickBtn">日付を選ぶ</button>
+            <button type="button" class="seg-btn" data-vday="today">今日</button>
+            <button type="button" class="seg-btn" data-vday="tomorrow">明日</button>
+          </div>
+          <input type="date" id="visitFilterDate" class="visually-hidden" tabindex="-1" aria-label="表示する訪問日">
         </div>
         <div id="personCounts" class="person-counts"></div>
         <div id="visitList"></div>
