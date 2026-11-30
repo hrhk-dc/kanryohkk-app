@@ -2244,28 +2244,43 @@ function renderVisitList() {
   $("#visitList").innerHTML = html;
 }
 
+// 訪問先の編集：訪問リストの入力欄に入れて、そこで直す。保存すると同じデータなので、訪問リストと予定の両方に反映される
+function beginVisitEdit(v) {
+  editingVisitId = v.id;
+  visitRows = [toValues(v.items)];
+  $("#visitDate").value = v.visitDate || tomorrow();
+  $("#visitFormTitle").textContent = "訪問先を編集";
+  $("#saveVisits").textContent = "更新する";
+  $("#cancelVisitEdit").classList.remove("hidden");
+  clearError($("#visitError"));
+  renderVisitRows();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+// 訪問先の削除：確認を出してから消す（「戻る」で元に戻せる）。訪問リストと予定の両方から使う
+async function deleteVisitAsk(v) {
+  if (!confirm("この訪問先を削除しますか？（上の「戻る」で元に戻せます）")) return;
+  try { await deleteDoc(doc(db, "visits", v.id)); historyDelete("visits", v, "訪問先の削除"); toast("削除しました（「戻る」で復元できます）"); }
+  catch (err) { showBanner(err, "削除"); }
+}
 $("#visitList").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-vedit], button[data-vdel]");
   if (!btn) return;
   const v = visits.find((x) => x.id === (btn.dataset.vedit || btn.dataset.vdel));
   if (!v || !canModify(v)) return;
-  if (btn.dataset.vedit) {
-    editingVisitId = v.id;
-    visitRows = [toValues(v.items)];
-    $("#visitDate").value = v.visitDate || tomorrow();
-    $("#visitFormTitle").textContent = "訪問先を編集";
-    $("#saveVisits").textContent = "更新する";
-    $("#cancelVisitEdit").classList.remove("hidden");
-    clearError($("#visitError"));
-    renderVisitRows();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-  if (btn.dataset.vdel) {
-    if (!confirm("この訪問先を削除しますか？（上の「戻る」で元に戻せます）")) return;
-    try { await deleteDoc(doc(db, "visits", v.id)); historyDelete("visits", v, "訪問先の削除"); toast("削除しました（「戻る」で復元できます）"); }
-    catch (err) { showBanner(err, "削除"); }
-  }
+  if (btn.dataset.vedit) beginVisitEdit(v);
+  else await deleteVisitAsk(v);
 });
+// 予定タブ（今日・明日・報告漏れ）の編集・削除：訪問リストと同じ動き（同じデータ）
+for (const id of ["#todayVisits", "#todayMissing"]) {
+  $(id).addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-sedit], button[data-sdel]");
+    if (!btn) return;
+    const v = visits.find((x) => x.id === (btn.dataset.sedit || btn.dataset.sdel));
+    if (!v || !canModify(v)) return;
+    if (btn.dataset.sedit) { showTab("visits"); beginVisitEdit(v); }
+    else await deleteVisitAsk(v);
+  });
+}
 
 /* ---------- フォーマット編集（管理者のみ） ---------- */
 document.querySelectorAll(".sub-tab").forEach((b) => b.addEventListener("click", () => {
@@ -2533,6 +2548,7 @@ function visitMiniHtml(v, opts = {}) {
       ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a>` : ""}
       ${demoLinksHtml(v.demoUrl || itemVal(v.items, "demoUrl"))}
       ${st.done ? "" : `<button class="btn small primary" type="button" data-report-visit="${esc(v.id)}">報告する</button>`}
+      ${canModify(v) ? `<button class="btn small" type="button" data-sedit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-sdel="${esc(v.id)}">削除</button>` : ""}
     </div>
   </div>`;
 }
