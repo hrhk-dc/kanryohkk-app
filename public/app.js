@@ -1949,15 +1949,11 @@ function renderVisitDaySeg() {
   document.querySelectorAll("#visitDaySeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.vday === mode));
   $("#visitPickBtn").textContent = mode === "pick" ? visitMD(f) : "日付を選ぶ";
 }
-function openVisitPicker() {
-  const inp = $("#visitFilterDate");
-  try { inp.showPicker(); } catch (e) { inp.focus(); inp.click(); }   // showPicker が無い端末は、入力欄を直接開く
-}
+// 「日付を選ぶ」は、重ねた日付入力をタップして開く（iPhone でも確実に開く。プログラムで開く方式は使わない）
 $("#visitDaySeg").addEventListener("click", (e) => {
   const b = e.target.closest(".seg-btn");
-  if (!b) return;
+  if (!b || b.dataset.vday === "pick") return;
   const m = b.dataset.vday;
-  if (m === "pick") { openVisitPicker(); return; }
   $("#visitFilterDate").value = m === "all" ? "" : m === "today" ? today() : tomorrow();   // 「すべて・今日・明日」は、日付の指定を解除する
   renderVisitList();
 });

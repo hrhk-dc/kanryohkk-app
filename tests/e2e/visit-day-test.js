@@ -37,6 +37,8 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     await page.waitForTimeout(1200);
     await page.click('button.tab[data-tab="visits"]'); await page.waitForTimeout(600);
 
+    const lines = await page.evaluate(() => [...document.querySelectorAll('#visitDaySeg .seg-btn')].map((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }));
+    ok('4つのボタンの文字が折れず、1行ずつに収まる', lines.every((n) => n === 1), JSON.stringify(lines));
     const s0 = await st();
     ok('並びは「すべての日付・日付を選ぶ・今日・明日」', JSON.stringify(s0.labels) === JSON.stringify(['すべての日付', '日付を選ぶ', '今日', '明日']), JSON.stringify(s0.labels));
     ok('最初は「明日」が選ばれている（既定の動き）', s0.active === 'tomorrow', s0.active);
@@ -47,7 +49,10 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     ok('「今日」を押すと、今日の訪問日に絞り込まれ、今日が選ばれる', s.value === today && s.active === 'today', JSON.stringify({ value: s.value, today, active: s.active }));
 
     // 日付を選ぶ：カレンダーの入力（changeで選んだ日付になる）。ボタンには選んだ日付（月/日）を出す
-    await clickSeg('pick'); await page.waitForTimeout(200);
+    // 「日付を選ぶ」のタップが、重ねた日付入力に当たるか（入力の箱が中心を覆い、入力が上に重なる）
+    const tapHit = await page.evaluate(() => { const bt = document.getElementById('visitPickBtn'); const inp = document.getElementById('visitFilterDate'); const b = bt.getBoundingClientRect(); const i = inp.getBoundingClientRect(); const cx = b.left + b.width / 2, cy = b.top + b.height / 2; const covers = cx >= i.left && cx <= i.right && cy >= i.top && cy <= i.bottom; const above = (bt.compareDocumentPosition(inp) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; const pos = getComputedStyle(inp).position; return covers && above && pos === 'absolute' ? 'visitFilterDate' : JSON.stringify({ covers, above, pos }); });
+    ok('「日付を選ぶ」をタップすると、日付入力に当たる（iPhone でもカレンダーが開く方式）', tapHit === 'visitFilterDate', tapHit);
+    await page.waitForTimeout(200);
     await page.evaluate(() => { const i = document.getElementById('visitFilterDate'); i.value = '2026-12-05'; i.dispatchEvent(new Event('change', { bubbles: true })); });
     await page.waitForTimeout(200);
     s = await st();
@@ -65,7 +70,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     ok('「明日」を押すと、日付の指定は解除され、明日が選ばれる', s.value === tomorrow && s.active === 'tomorrow' && s.pickText === '日付を選ぶ', JSON.stringify({ value: s.value, tomorrow, active: s.active, pick: s.pickText }));
 
     // 「日付を選ぶ」を押したときに、カレンダーを開こうとして失敗しても、画面は壊れない
-    await page.click('#visitPickBtn'); await page.waitForTimeout(300);
+    await page.click('#visitFilterDate'); await page.waitForTimeout(300);
     ok('「日付を選ぶ」を押しても、エラーにならない', errors.length === 0, errors.join(' | ').slice(0, 200));
     ok('横スクロールなし', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
   } catch (e) {

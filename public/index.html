@@ -291,11 +291,14 @@
           <!-- 訪問日の絞り込み：すべての日付・日付を選ぶ（カレンダー）・今日・明日。選んだ日付は「日付を選ぶ」の文字に出す -->
           <div class="seg" id="visitDaySeg">
             <button type="button" class="seg-btn" data-vday="all">すべての日付</button>
-            <button type="button" class="seg-btn" data-vday="pick" id="visitPickBtn">日付を選ぶ</button>
+            <!-- 「日付を選ぶ」の上に、透明な日付入力を重ねる。タップがそのまま日付入力に当たるので、iPhone でもカレンダーが開く -->
+            <div class="seg-pick">
+              <button type="button" class="seg-btn" data-vday="pick" id="visitPickBtn" tabindex="-1">日付を選ぶ</button>
+              <input type="date" id="visitFilterDate" class="seg-date-input" aria-label="表示する訪問日">
+            </div>
             <button type="button" class="seg-btn" data-vday="today">今日</button>
             <button type="button" class="seg-btn" data-vday="tomorrow">明日</button>
           </div>
-          <input type="date" id="visitFilterDate" class="visually-hidden" tabindex="-1" aria-label="表示する訪問日">
         </div>
         <div id="personCounts" class="person-counts"></div>
         <div id="visitList"></div>

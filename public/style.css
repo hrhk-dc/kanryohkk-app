@@ -268,10 +268,14 @@ fieldset.next-action legend { font-weight: 700; padding: 0 6px; }
 .section-toggle { background: var(--tile); border-radius: 14px; padding: 10px; margin-bottom: 4px; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; margin-bottom: 8px; }
 .filter-row label { margin-bottom: 0; }
-/* 訪問日の選び（すべて・日付を選ぶ・今日・明日）は、横いっぱいの1列（既存の .seg と同じ見た目） */
+/* 訪問日の選び（すべての日付・日付を選ぶ・今日・明日）は、横いっぱいの1列（既存の .seg と同じ見た目） */
 .filter-row > .seg { flex: 1 1 100%; }
-/* 画面には出さず、カレンダー（日付ピッカー）を開くための入れ物（表示のための場所は取らない） */
-.visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; overflow: hidden; }
+/* 4つのボタンは、文字を折らずに1行ずつに収める（幅を等分し、文字を少し小さく） */
+#visitDaySeg .seg-btn { flex: 1 1 0; min-width: 0; padding: 9px 2px; font-size: 13px; white-space: nowrap; letter-spacing: 0; overflow: hidden; }
+#visitDaySeg .seg-pick { position: relative; flex: 1 1 0; min-width: 0; display: flex; }
+#visitDaySeg .seg-pick .seg-btn { pointer-events: none; width: 100%; }
+/* 「日付を選ぶ」の上に重ねた日付入力（透明）。タップは日付入力に当たり、iPhone でもカレンダーが開く */
+#visitDaySeg .seg-date-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
 
 /* 訪問リスト：リンク貼り付け */
 .bulk-box { background: linear-gradient(135deg, rgba(107, 43, 255, .22), rgba(47, 140, 255, .10)); border-radius: 20px; padding: 14px 16px; margin-bottom: 14px; }
