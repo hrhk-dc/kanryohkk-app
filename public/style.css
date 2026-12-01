@@ -208,6 +208,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--violet); }
 
 .visit-item { background: linear-gradient(160deg, var(--card-hi) 0%, var(--card) 55%); border-radius: 22px; box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 12px; }
 .visit-item .report-items { margin: 4px 0; }
+/* 訪問カード：担当者名の行の右に「URLをコピー」 */
+.report-items dd.with-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; white-space: normal; }
+.report-items dd.with-btn > span { min-width: 0; white-space: pre-wrap; }
+.report-items dd.with-btn > .btn { flex: 0 0 auto; }
+.report-items dd.only-btn { justify-content: flex-start; margin-top: 8px; }
 .visit-item.is-done { opacity: .6; }
 .visit-status { margin: 8px 0 2px; align-items: center; }
 .visit-hours { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
