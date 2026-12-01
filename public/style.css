@@ -440,6 +440,8 @@ body:not(.logged-in) .hidden-logged-out { display: none; }
 
 /* ボタン列の中のラベルは高さを伸ばさない */
 .btn-row > .badge, .btn-row > .case-no, .btn-row > .due { align-self: center; }
+/* 予定カード：編集・削除はいつも最後の段にまとめる */
+.btn-row > .row-actions { flex: 1 1 100%; margin: 0; }
 
 /* 以前訪問済みの警告（黄＝注意） */
 .dup-alert { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 10px 12px; border-radius: 14px;
