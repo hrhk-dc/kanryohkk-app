@@ -2136,7 +2136,18 @@ async function saveVisitTime(v, value) {
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
     historyUpdate("visits", v, ["items"], { items }, "訪問時刻の変更");
     toast(value ? `${fmtHour(value)}に変更しました` : "時間を未定にしました");
-  } catch (err) { showBanner(err, "訪問予定時刻の変更"); renderVisitList(); }
+    return true;
+  } catch (err) { showBanner(err, "訪問予定時刻の変更"); renderVisitList(); return false; }
+}
+// 訪問日だけを変える（予定の地図の簡易編集から）。「戻る」で元に戻せる
+async function saveVisitDate(v, value) {
+  if (!v || !canModify(v) || !value) return false;
+  try {
+    await updateDoc(doc(db, "visits", v.id), { visitDate: value, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+    historyUpdate("visits", v, ["visitDate"], { visitDate: value }, "訪問日の変更");
+    toast(`${dateShortJa(value)}に移しました`);
+    return true;
+  } catch (err) { showBanner(err, "訪問日の変更"); return false; }
 }
 /* 業種が空の訪問先を、Googleマップから読み取って自動入力（空の項目だけ埋める） */
 $("#visitList").addEventListener("click", async (e) => {
@@ -2617,6 +2628,14 @@ const visitMapCtx = {
   },
   onReport: (v) => reportFromVisit(v),
   toast: (m) => toast(m),
+  // 簡易編集（自分が登録した訪問・管理者のみ）
+  canEdit: (v) => canModify(v),
+  dateText: (v) => dateShortJa(v.visitDate) || "日付未定",
+  editTime: (v) => new Promise((res) => {
+    openTimePicker({ value: (v.items || []).find((i) => i.type === "time")?.value || "", title: "訪問予定時刻", onDone: async (val) => res(await saveVisitTime(v, val)) });
+  }),
+  saveDate: (v, val) => saveVisitDate(v, val),
+  onEdit: (v) => { showTab("visits"); beginVisitEdit(v); },
 };
 $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
 

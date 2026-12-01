@@ -20,6 +20,9 @@ const IC = {
   map: '<path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/>',
   up: '<path d="M6 14.5l6-6 6 6"/>',
   down: '<path d="M6 9.5l6 6 6-6"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  cal: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+  edit: '<path d="M5 19l1-4L16.5 4.5l3 3L9 18z"/><path d="M14 7l3 3"/>',
 };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ""}</svg>`;
 
@@ -167,6 +170,7 @@ function buildDom() {
       <div class="vm-actions" id="vmActions"></div>
     </section>`;
   root.addEventListener("click", onClick);
+  root.addEventListener("change", (e) => { const d = e.target.closest("[data-vm-date]"); if (d) editDate(d.dataset.vmDate, d.value); });
   const grab = root.querySelector(".vm-grab");
   let y0 = null;
   grab.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; }, { passive: true });
@@ -283,11 +287,43 @@ function renderCard(list, no) {
       </div>
       <button type="button" class="vm-icon-btn sm" data-vm="unsel" aria-label="お店の情報を閉じる">${ic("close")}</button>
     </div>
+    ${editRow(v)}
     <div class="btn-row vm-card-btns">
       ${r.done ? "" : `<button type="button" class="btn small primary" data-vm-report="${h.esc(v.id)}">報告する</button>`}
       ${dir ? `<a class="btn small pill-plate" href="${h.esc(dir)}" target="_blank" rel="noopener">${ic("nav")}ここへナビ</a>` : ""}
       ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
     </div>`;
+}
+
+// 簡易編集：時間（10分刻みのダイヤル）・訪問日・詳しく編集。自分が登録した訪問（管理者はすべて）だけ
+function editRow(v) {
+  const c = S.ctx, h = c.h;
+  if (!c.canEdit || !c.canEdit(v)) return "";
+  const t = h.timeText(v);
+  const id = h.esc(v.id);
+  const day = c.dateText ? c.dateText(v) : (v.visitDate || "日付未定");
+  return `<div class="vm-edit">
+      <button type="button" class="vm-chip${t ? "" : " empty"}" data-vm-time="${id}" aria-label="訪問予定時刻を変える">${ic("clock")}<span>${h.esc(t || "時間未定")}</span></button>
+      <label class="vm-chip" aria-label="訪問日を変える">${ic("cal")}<span>${h.esc(day)}</span><input type="date" class="vm-date-in" data-vm-date="${id}" value="${h.esc(v.visitDate || "")}"></label>
+      ${c.onEdit ? `<button type="button" class="vm-chip ghost" data-vm-edit="${id}">${ic("edit")}<span>詳しく編集</span></button>` : ""}
+    </div>`;
+}
+
+// 時間を変えたら、時間の順（予定の順）に並べ直して、番号と線を引き直す
+async function editTime(id) {
+  const r = S.rows.find((x) => x.v.id === id);
+  if (!r || !S.ctx.editTime) return;
+  const changed = await S.ctx.editTime(r.v);
+  if (!changed || !S.open) return;
+  S.sel = id;
+  if (S.sort !== "plan") { S.sort = "plan"; S.notice = "時間を変えたので、時間の順に並べ直しました。"; }
+  loadRows();
+}
+async function editDate(id, value) {
+  const r = S.rows.find((x) => x.v.id === id);
+  if (!r || !S.ctx.saveDate || value === (r.v.visitDate || "")) return;
+  const ok = await S.ctx.saveDate(r.v, value);
+  if (ok && S.open) loadRows();
 }
 
 function renderActions(list = ordered()) {
@@ -302,8 +338,8 @@ function renderPins(list) {
   const L = window.L;
   if (!S.map || !L) return;
   S.layer.clearLayers();
-  if (S.sort === "route" && list.length > 1) {
-    const pts = (S.me ? [S.me] : []).concat(list.map((r) => r.pos)).map((p) => [p.lat, p.lng]);
+  if (S.sort !== "near" && list.length > 1) {
+    const pts = (S.sort === "route" && S.me ? [S.me] : []).concat(list.map((r) => r.pos)).map((p) => [p.lat, p.lng]);
     L.polyline(pts, { color: "#00e5ff", weight: 4, opacity: .85, dashArray: "2 8", lineCap: "round", interactive: false }).addTo(S.layer);
   }
   list.forEach((r, i) => {
@@ -345,8 +381,16 @@ function select(id, pan) {
 }
 
 function onClick(e) {
-  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-sort],[data-vm-pick],[data-vm-report]");
+  if (e.target.matches && e.target.matches(".vm-date-in")) { try { e.target.showPicker && e.target.showPicker(); } catch { /* 端末の標準のまま */ } return; }
+  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit]");
   if (!t) return;
+  if (t.dataset.vmTime) { editTime(t.dataset.vmTime); return; }
+  if (t.dataset.vmEdit) {
+    const r = S.rows.find((x) => x.v.id === t.dataset.vmEdit);
+    closeVisitMap();
+    if (r) S.ctx.onEdit(r.v);
+    return;
+  }
   if (t.dataset.vmSet) { if (t.dataset.vmSet !== S.setKey) { S.setKey = t.dataset.vmSet; S.sel = null; S.fitted = false; loadRows(); } return; }
   if (t.dataset.vmSort) { setSort(t.dataset.vmSort); return; }
   if (t.dataset.vmPick) { select(t.dataset.vmPick, true); return; }
@@ -462,13 +506,14 @@ function loadRows() {
 let raf = 0;
 function scheduleRender() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }
 
-function onKey(e) { if (e.key === "Escape" && S.open) closeVisitMap(); }
+function onKey(e) { if (e.key === "Escape" && S.open && !document.querySelector("#timeSheet:not(.hidden)")) closeVisitMap(); }
 function onPop() { if (S.open) { S.histPushed = false; closeVisitMap(); } }
 
 /**
  * 地図を開く。
  * ctx.sets()：[{ key, label, title, sub, list }]（表示する一覧。毎回作り直す）
  * ctx.h：表示用の関数（店名・住所など）、ctx.onReport(v)：「報告する」、ctx.toast(msg)
+ * 簡易編集（任意）：ctx.canEdit(v)、ctx.editTime(v)→変えたら true、ctx.saveDate(v, 'YYYY-MM-DD')→true、ctx.dateText(v)、ctx.onEdit(v)：「詳しく編集」
  */
 export async function openVisitMap(ctx) {
   if (S.open) return;
