@@ -1788,4 +1788,135 @@ body.mode-ml #mainNav > .ml-tab { display: flex; }
 }
 
 .btn { word-break: keep-all; }
->
+
+/* ================================================================
+   地図で見る（予定のお店を番号つきのピンで地図に。v135）
+   ・上のバー「元に戻す・やり直す」の右端に「地図で見る」
+   ・開くと全画面の地図。下のシートで並び替え（予定の順・近い順・ルートで組む）と一覧
+   ・地図は OpenStreetMap（Leaflet）。ピンは黒の丸＋シアンの縁、選んだピンだけ光る
+   ================================================================ */
+.hist-btn.hist-map { margin-left: auto; color: var(--text);
+  background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--aurora) border-box;
+  border: 1.5px solid transparent; box-shadow: none; }
+.hist-btn.hist-map .ic { color: var(--text); }
+@media (max-width: 380px) { .hist-btn { padding: 0 11px; } }
+
+body.vm-open { overflow: hidden; }
+body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bottom)); }
+.vm-root {
+  position: fixed; inset: 0; z-index: 10000; background: var(--bg); color: var(--text);
+  opacity: 0; transition: opacity .2s var(--ease); overscroll-behavior: contain;
+}
+.vm-root.show { opacity: 1; }
+.vm-map { position: absolute; inset: 0; }
+.vm-map .leaflet-container, .vm-root .leaflet-container { background: #dfe3e8; font-family: var(--font); }
+.vm-root .leaflet-tile-pane { filter: saturate(.9); }
+.vm-map-err { position: absolute; top: 45%; left: 0; right: 0; text-align: center; color: var(--sub); padding: 0 24px; }
+.vm-root .leaflet-control-attribution { margin-top: calc(118px + env(safe-area-inset-top)) !important; background: rgba(255, 255, 255, .7) !important; color: #444 !important; font-size: 9px !important; padding: 0 5px !important; border-radius: 6px 0 0 6px; }
+.vm-root .leaflet-control-attribution a { color: #333 !important; }
+
+/* 上：閉じる・題名・一覧の切り替え */
+.vm-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 500;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background: var(--scrim); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 1px 0 var(--line), 0 10px 24px -14px rgba(0, 0, 0, .6);
+}
+.vm-top-row { display: flex; align-items: center; gap: 12px; }
+.vm-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.vm-title b { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vm-title small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vm-root .seg { margin: 0; }
+.vm-sets { margin-top: 10px !important; }
+.vm-root .seg-btn { padding: 8px 8px; font-size: 13.5px; white-space: nowrap; }
+
+/* 丸いボタン（閉じる・拡大・縮小・全体・現在地） */
+.vm-icon-btn {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 1.5px solid transparent; border-radius: 999px; cursor: pointer; color: var(--text);
+  background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--ring) border-box;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .35); -webkit-tap-highlight-color: transparent;
+  transition: transform .12s var(--ease);
+}
+.vm-icon-btn:active { transform: scale(.94); }
+.vm-icon-btn .ic { width: 20px; height: 20px; margin: 0; stroke-width: 1.5; }
+.vm-icon-btn.sm { width: 34px; height: 34px; box-shadow: none; }
+.vm-icon-btn.sm .ic { width: 16px; height: 16px; }
+.vm-icon-btn.busy .ic { animation: vm-spin 1s linear infinite; }
+@keyframes vm-spin { to { transform: rotate(360deg); } }
+.vm-fabs {
+  position: absolute; right: 12px; z-index: 500; display: flex; flex-direction: column; gap: 10px;
+  bottom: calc(var(--vm-sheet-h, 190px) + 14px); transition: bottom .25s var(--ease);
+}
+
+/* ピン：番号（1, 2, 3 …）。報告済みは控えめに。住所から探した目安の位置は点線の縁 */
+.vm-pin-wrap { background: none !important; border: 0 !important; }
+.vm-pin {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: #0B0D12; color: #fff; font-size: 14px; font-weight: 700; line-height: 1;
+  box-shadow: inset 0 0 0 2.5px #00B4D8, 0 3px 10px rgba(0, 0, 0, .45);
+  transition: transform .15s var(--ease), box-shadow .15s;
+  font-feature-settings: "tnum";
+}
+.vm-pin.two { font-size: 12.5px; letter-spacing: -.03em; }
+.vm-pin.done { background: #3a3d46; color: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 2.5px #8a8f9c, 0 3px 10px rgba(0, 0, 0, .35); }
+.vm-pin.approx { box-shadow: inset 0 0 0 2.5px #00B4D8, 0 0 0 2px rgba(255, 255, 255, .85), 0 3px 10px rgba(0, 0, 0, .45); }
+.vm-pin.on { transform: scale(1.25); box-shadow: inset 0 0 0 2.5px #7DD3FF, 0 0 0 3px rgba(255, 46, 136, .55), 0 0 18px rgba(0, 229, 255, .8); }
+.vm-me { display: block; width: 18px; height: 18px; border-radius: 50%; background: #2f8cff; box-shadow: 0 0 0 3px #fff, 0 0 0 9px rgba(47, 140, 255, .25); }
+
+/* 下のシート */
+.vm-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 600;
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: 46dvh; padding: 0 14px calc(12px + env(safe-area-inset-bottom));
+  background: rgba(16, 18, 25, .96); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  border-radius: 24px 24px 0 0; box-shadow: 0 -1px 0 var(--glass-line), 0 -16px 36px rgba(0, 0, 0, .5);
+  transition: max-height .28s var(--ease);
+}
+.vm-root.sheet-open .vm-sheet { max-height: 74dvh; }
+.vm-grab { flex: none; display: grid; place-items: center; height: 22px; margin: 0 -14px -4px; border: 0; background: none; cursor: pointer; }
+.vm-grab span { width: 40px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, .28); }
+.vm-note { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.vm-note:empty { display: none; }
+.vm-hint { margin: 0; font-size: 13px; color: var(--faint); }
+.vm-card:empty { display: none; }
+.vm-card-in { display: flex; gap: 12px; align-items: flex-start; }
+.vm-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.vm-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.vm-card-name { font-size: 17px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.vm-card-sub { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.vm-approx { color: var(--yellow); }
+.vm-card-btns { margin: 10px 0 0 !important; flex-wrap: wrap; gap: 8px; }
+.vm-card-btns .btn .ic, .vm-actions .btn .ic { width: 15px; height: 15px; margin-right: 5px; }
+.vm-card-btns .pill-plate { padding: 6px 12px; min-height: 36px; }
+.vm-no {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: #0B0D12; color: #fff; font-size: 13px; font-weight: 700; line-height: 1;
+  box-shadow: inset 0 0 0 2px #00B4D8; font-feature-settings: "tnum";
+}
+.vm-no.two { font-size: 11.5px; letter-spacing: -.03em; }
+.vm-no.big { width: 36px; height: 36px; font-size: 16px; }
+.vm-no.big.two { font-size: 14px; }
+
+/* 一覧（シートを開いたときだけ） */
+.vm-body { display: none; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 -14px; padding: 0 14px; }
+.vm-root.sheet-open .vm-body { display: block; }
+.vm-list, .vm-miss { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.vm-list li {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; cursor: pointer;
+  background: var(--tile); box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+.vm-list li.on { box-shadow: inset 0 0 0 1.5px rgba(125, 211, 255, .7), 0 0 12px -2px rgba(0, 229, 255, .35); }
+.vm-list li.on .vm-no { box-shadow: inset 0 0 0 2px #7DD3FF, 0 0 10px rgba(125, 211, 255, .6); }
+.vm-list li.done .vm-no { background: #3a3d46; box-shadow: inset 0 0 0 2px #8a8f9c; }
+.vm-list li.vm-empty { cursor: default; color: var(--muted); font-size: 13.5px; justify-content: center; text-align: center; }
+.vm-li-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vm-li-main b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vm-li-main small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vm-miss-head { margin: 14px 0 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.vm-miss li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .04); }
+.vm-miss li b { font-size: 14px; font-weight: 600; }
+.vm-miss li small { font-size: 12px; color: var(--faint); }
+.vm-actions { flex: none; display: flex; gap: 8px; }
+.vm-actions .btn { flex: 1; min-height: 40px; border-radius: 999px; font-size: 13.5px; white-space: nowrap;
+  background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--ring) border-box; border: 1.5px solid transparent; }

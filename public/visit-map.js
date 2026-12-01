@@ -1,0 +1,529 @@
+// 予定の地図（「地図で見る」）
+// 予定画面で選んでいる訪問（または報告がまだの訪問）を、番号つきのピンで地図に並べる。
+// 地図は Leaflet＋OpenStreetMap（無料。Google の有料APIは使わない）。
+// 並び替え：予定の順 ／ 近い順（現在地から） ／ ルートで組む（移動が短くなる順。端末の中で計算）。
+// 店の位置：Googleマップの長いリンク → そのまま座標を読む。短縮リンク → /api/maps-info?pos=1 で長いリンクにして読む。
+//           リンクが無い店 → 住所から探す（/api/ml-geocode）。一度わかった位置は、この端末に覚えておく。
+import { distM, pathLen, nearOrder, routeOrder, fmtDist, coordsFromMapsUrl, navUrl } from "./visit-route.js";
+
+const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const POS_KEY = "dc-visit-pos-v1";
+const SORTS = [["plan", "予定の順"], ["near", "近い順"], ["route", "ルートで組む"]];
+const IC = {
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  locate: '<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/>',
+  fit: '<path d="M4.5 9V5.5a1 1 0 011-1H9M15 4.5h3.5a1 1 0 011 1V9M19.5 15v3.5a1 1 0 01-1 1H15M9 19.5H5.5a1 1 0 01-1-1V15"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  nav: '<path d="M12 3.5l7 16.5-7-4-7 4z"/>',
+  map: '<path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  up: '<path d="M6 14.5l6-6 6 6"/>',
+  down: '<path d="M6 9.5l6 6 6-6"/>',
+};
+const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ""}</svg>`;
+
+// ---------- Leaflet の読み込み（初めて開いたときだけ） ----------
+let leafletP = null;
+function loadLeaflet() {
+  if (!document.querySelector("link[data-leaflet-main]")) {
+    const l = document.createElement("link");
+    l.rel = "stylesheet"; l.href = "/vendor/leaflet/leaflet.css"; l.dataset.leafletMain = "1";
+    document.head.appendChild(l);
+  }
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletP) {
+    leafletP = new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = "/vendor/leaflet/leaflet.js";
+      s.onload = () => (window.L ? res(window.L) : rej(new Error("地図を読み込めませんでした")));
+      s.onerror = () => { leafletP = null; rej(new Error("地図を読み込めませんでした。電波の良い所でもう一度お試しください")); };
+      document.head.appendChild(s);
+    });
+  }
+  return leafletP;
+}
+
+// ---------- 店の位置（この端末に覚えておく） ----------
+const readCache = () => { try { return JSON.parse(localStorage.getItem(POS_KEY) || "{}") || {}; } catch { return {}; } };
+function saveCache(key, pos) {
+  try {
+    const c = readCache();
+    c[key] = { lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6), approx: !!pos.approx, t: Date.now() };
+    const keys = Object.keys(c);
+    if (keys.length > 1000) keys.sort((a, b) => c[a].t - c[b].t).slice(0, keys.length - 1000).forEach((k) => delete c[k]);
+    localStorage.setItem(POS_KEY, JSON.stringify(c));
+  } catch { /* 覚えられなくても動く */ }
+}
+const okPos = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+const normUrl = (u) => String(u || "").trim().replace(/#.*$/, "").replace(/\/+$/, "");
+
+// 通信は混まないように並べる：リンクの読み取りは3本まで同時、住所の検索は1秒に1回
+function limiter(max, gapMs = 0) {
+  let running = 0, last = 0;
+  const q = [];
+  const next = () => {
+    if (running >= max || !q.length) return;
+    const wait = Math.max(0, last + gapMs - Date.now());
+    if (wait) { setTimeout(next, wait); return; }
+    const { fn, ok, ng } = q.shift();
+    running++; last = Date.now();
+    fn().then(ok, ng).finally(() => { running--; next(); });
+    next();
+  };
+  return (fn) => new Promise((ok, ng) => { q.push({ fn, ok, ng }); next(); });
+}
+const linkQ = limiter(3);
+const geoQ = limiter(1, 1100);
+const pending = new Map(); // 同じ店を二重に調べない
+
+async function lookupLink(url) {
+  const r = await fetch(`/api/maps-info?pos=1&url=${encodeURIComponent(url)}`);
+  const j = await r.json().catch(() => ({}));
+  return j && j.ok && okPos(j) ? { lat: j.lat, lng: j.lng, approx: !!j.approx } : null;
+}
+async function lookupText(q) {
+  const r = await fetch("/api/ml-geocode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q }) });
+  const j = await r.json().catch(() => ({}));
+  return j && j.ok && okPos(j) ? { lat: j.lat, lng: j.lng, approx: true } : null;
+}
+
+/** 訪問の位置を調べる。すぐ分かるもの（長いリンク・覚えている位置）は同期で返す */
+function knownPos(v, h) {
+  const url = h.mapsUrlOf(v);
+  if (url) {
+    const c = coordsFromMapsUrl(url);
+    if (c) return c;
+    const hit = readCache()[`u:${normUrl(url)}`];
+    if (okPos(hit)) return hit;
+  }
+  const q = h.addrQuery(v);
+  if (q) {
+    const hit = readCache()[`q:${q}`];
+    if (okPos(hit)) return hit;
+  }
+  return null;
+}
+function findPos(v, h) {
+  const url = h.mapsUrlOf(v);
+  const q = h.addrQuery(v);
+  const key = url ? `u:${normUrl(url)}` : q ? `q:${q}` : "";
+  if (!key) return Promise.resolve(null);
+  if (pending.has(key)) return pending.get(key);
+  const p = (async () => {
+    let pos = null;
+    if (url) { try { pos = await linkQ(() => lookupLink(url)); } catch { /* 住所で探す */ } }
+    if (!pos && q) {
+      const hit = readCache()[`q:${q}`];
+      if (okPos(hit)) pos = hit;
+      else { try { pos = await geoQ(() => lookupText(q)); if (pos) saveCache(`q:${q}`, pos); } catch { /* 見つからない */ } }
+    }
+    if (pos && url) saveCache(`u:${normUrl(url)}`, pos);
+    return pos;
+  })();
+  pending.set(key, p);
+  p.finally(() => setTimeout(() => pending.delete(key), 0));
+  return p;
+}
+
+// ---------- 画面 ----------
+const S = {
+  open: false, ctx: null, sets: [], setKey: "sched", sort: "plan", sel: null, me: null, meWatch: null,
+  rows: [], missing: new Set(), sheetOpen: false, map: null, layer: null, meMarker: null, root: null,
+  fitted: false, notice: "", resolving: 0, histPushed: false, gen: 0,
+};
+const $ = (sel) => S.root && S.root.querySelector(sel);
+
+function buildDom() {
+  const root = document.createElement("div");
+  root.className = "vm-root";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-label", "予定の地図");
+  root.innerHTML = `
+    <div class="vm-map" id="vmMap"></div>
+    <header class="vm-top">
+      <div class="vm-top-row">
+        <button type="button" class="vm-icon-btn" data-vm="close" aria-label="地図を閉じる">${ic("close")}</button>
+        <div class="vm-title"><b id="vmTitle"></b><small id="vmSub"></small></div>
+      </div>
+      <div class="seg vm-sets" id="vmSets"></div>
+    </header>
+    <div class="vm-fabs" id="vmFabs">
+      <button type="button" class="vm-icon-btn" data-vm="zin" aria-label="拡大">${ic("plus")}</button>
+      <button type="button" class="vm-icon-btn" data-vm="zout" aria-label="縮小">${ic("minus")}</button>
+      <button type="button" class="vm-icon-btn" data-vm="fit" aria-label="全部のお店が入るように表示">${ic("fit")}</button>
+      <button type="button" class="vm-icon-btn" data-vm="me" aria-label="現在地を表示">${ic("locate")}</button>
+    </div>
+    <section class="vm-sheet" id="vmSheet">
+      <button type="button" class="vm-grab" data-vm="sheet" aria-label="一覧を開く・閉じる"><span></span></button>
+      <div class="seg vm-sort" id="vmSort">${SORTS.map(([k, t]) => `<button type="button" class="seg-btn" data-vm-sort="${k}">${t}</button>`).join("")}</div>
+      <p class="vm-note" id="vmNote"></p>
+      <div class="vm-card" id="vmCard"></div>
+      <div class="vm-body" id="vmBody">
+        <ol class="vm-list" id="vmList"></ol>
+        <div id="vmMiss"></div>
+      </div>
+      <div class="vm-actions" id="vmActions"></div>
+    </section>`;
+  root.addEventListener("click", onClick);
+  const grab = root.querySelector(".vm-grab");
+  let y0 = null;
+  grab.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; }, { passive: true });
+  grab.addEventListener("touchend", (e) => {
+    if (y0 == null) return;
+    const dy = e.changedTouches[0].clientY - y0; y0 = null;
+    if (Math.abs(dy) > 24) { e.preventDefault(); setSheet(dy < 0); }
+  });
+  return root;
+}
+
+function setSheet(open) {
+  S.sheetOpen = open;
+  S.root.classList.toggle("sheet-open", open);
+  const g = $(".vm-grab");
+  if (g) g.setAttribute("aria-expanded", String(open));
+  renderActions();
+}
+
+// 店の並び（地図に出せる店だけ。番号はこの順で1から）
+function ordered() {
+  const located = S.rows.filter((r) => r.pos);
+  const pts = located.map((r) => r.pos);
+  let idx = located.map((_, i) => i);
+  if (S.sort === "near" && S.me) idx = nearOrder(pts, S.me);
+  else if (S.sort === "route" && located.length > 1) idx = routeOrder(pts, S.me);
+  return idx.map((i) => located[i]);
+}
+
+function noteText(list) {
+  const h = S.ctx.h;
+  const parts = [];
+  if (S.sort === "plan") parts.push("予定の時間の順に番号を付けています。");
+  if (S.sort === "near") parts.push(S.me ? "現在地から近い順です（直線距離）。" : "現在地が分からないため、予定の順のままです。右の丸いボタンで現在地を使えます。");
+  if (S.sort === "route") {
+    const total = pathLen(list.map((r) => r.pos), list.map((_, i) => i), S.me);
+    parts.push(S.me
+      ? `現在地から、移動が短くなる順です。合計 約${fmtDist(total)}（直線の目安）。`
+      : `移動が短くなる順です（1番から出発）。合計 約${fmtDist(total)}（直線の目安）。`);
+  }
+  if (S.resolving) parts.push(`お店の場所を調べています（残り${S.resolving}件）…`);
+  if (S.notice) parts.push(S.notice);
+  return h.esc(parts.join(" "));
+}
+
+const pinHtml = (n, r) => `<span class="vm-pin${String(n).length > 1 ? " two" : ""}${S.sel === r.v.id ? " on" : ""}${r.done ? " done" : ""}${r.pos?.approx ? " approx" : ""}">${n}</span>`;
+
+function legText(list, i) {
+  const r = list[i];
+  if (S.sort === "near" && S.me) return `現在地から ${fmtDist(distM(S.me, r.pos))}`;
+  if (S.sort === "route") {
+    const prev = i === 0 ? S.me : list[i - 1].pos;
+    return prev ? `${i === 0 ? "現在地から" : "前から"} ${fmtDist(distM(prev, r.pos))}` : "出発";
+  }
+  return "";
+}
+
+function render() {
+  if (!S.open || !S.ctx) return;
+  const h = S.ctx.h;
+  const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
+  $("#vmTitle").textContent = set ? set.title : "";
+  $("#vmSub").textContent = set ? `${set.sub ? set.sub + "・" : ""}${S.rows.length}件` : "";
+  $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)} ${s.list.length}</button>`).join("");
+  S.root.querySelectorAll("[data-vm-sort]").forEach((b) => b.classList.toggle("active", b.dataset.vmSort === S.sort));
+
+  const list = ordered();
+  const no = new Map(list.map((r, i) => [r.v.id, i + 1]));
+  $("#vmNote").innerHTML = S.rows.length ? noteText(list) : "";
+
+  // 一覧
+  $("#vmList").innerHTML = list.map((r, i) => {
+    const v = r.v, t = h.timeText(v), leg = legText(list, i);
+    return `<li class="${S.sel === v.id ? "on" : ""}${r.done ? " done" : ""}" data-vm-pick="${h.esc(v.id)}">
+      <span class="vm-no${String(i + 1).length > 1 ? " two" : ""}">${i + 1}</span>
+      <div class="vm-li-main"><b>${h.esc(h.shopOf(v) || "（店舗名なし）")}</b>
+        <small>${[t, h.placeOf(v), leg].filter(Boolean).map(h.esc).join(" · ")}</small></div>
+      ${r.done ? `<span class="badge st-done">報告済み</span>` : ""}
+    </li>`;
+  }).join("");
+  const miss = S.rows.filter((r) => !r.pos && !r.busy);
+  $("#vmMiss").innerHTML = miss.length
+    ? `<p class="vm-miss-head">地図に出せないお店（${miss.length}件）</p><ul class="vm-miss">${miss.map((r) => `<li><b>${h.esc(h.shopOf(r.v) || "（店舗名なし）")}</b><small>Googleマップのリンクか住所を入れると、地図に出ます</small></li>`).join("")}</ul>`
+    : "";
+  if (!S.rows.length) $("#vmList").innerHTML = `<li class="vm-empty">この一覧に訪問はありません。上の切り替えで、ほかの一覧も見られます。</li>`;
+
+  renderCard(list, no);
+  renderActions(list);
+  renderPins(list);
+}
+
+function renderCard(list, no) {
+  const h = S.ctx.h;
+  const r = S.rows.find((x) => x.v.id === S.sel);
+  const box = $("#vmCard");
+  if (!r) {
+    box.innerHTML = S.rows.length ? `<p class="vm-hint">ピンを押すと、お店の情報が出ます</p>` : "";
+    return;
+  }
+  const v = r.v;
+  const n = no.get(v.id);
+  const addr = h.addrText(v);
+  const dist = S.me && r.pos ? `現在地から ${fmtDist(distM(S.me, r.pos))}` : "";
+  const url = h.mapsUrlOf(v);
+  const dir = r.pos ? navUrl([r.pos]) : "";
+  box.innerHTML = `<div class="vm-card-in">
+      ${n ? `<span class="vm-no big${String(n).length > 1 ? " two" : ""}">${n}</span>` : ""}
+      <div class="vm-card-main">
+        <div class="vm-card-top">${h.timeText(v) ? `<b>${h.esc(h.timeText(v))}</b>` : ""}${v.caseNo ? `<span class="case-no">${h.esc(v.caseNo)}</span>` : ""}${h.statusHtml(v)}</div>
+        <div class="vm-card-name">${h.esc(h.shopOf(v) || "（店舗名なし）")}</div>
+        <div class="vm-card-sub">${[h.placeOf(v), h.industryOf(v), h.personOf(v)].filter(Boolean).map(h.esc).join(" · ")}</div>
+        ${addr || dist ? `<div class="vm-card-sub">${[addr, dist].filter(Boolean).map(h.esc).join(" · ")}</div>` : ""}
+        ${r.pos?.approx ? `<div class="vm-card-sub vm-approx">ピンの位置は住所からの目安です</div>` : ""}
+      </div>
+      <button type="button" class="vm-icon-btn sm" data-vm="unsel" aria-label="お店の情報を閉じる">${ic("close")}</button>
+    </div>
+    <div class="btn-row vm-card-btns">
+      ${r.done ? "" : `<button type="button" class="btn small primary" data-vm-report="${h.esc(v.id)}">報告する</button>`}
+      ${dir ? `<a class="btn small pill-plate" href="${h.esc(dir)}" target="_blank" rel="noopener">${ic("nav")}ここへナビ</a>` : ""}
+      ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
+    </div>`;
+}
+
+function renderActions(list = ordered()) {
+  const box = $("#vmActions");
+  if (!box) return;
+  const toggle = `<button type="button" class="btn small ghost" data-vm="sheet">${ic(S.sheetOpen ? "down" : "up")}${S.sheetOpen ? "一覧を閉じる" : `一覧を見る（${list.length}件）`}</button>`;
+  const nav = list.length ? navUrl(list.map((r) => r.pos)) : "";
+  box.innerHTML = `${toggle}${nav ? `<a class="btn small" href="${S.ctx.h.esc(nav)}" target="_blank" rel="noopener">${ic("nav")}この順でナビ${list.length > 10 ? "（10番まで）" : ""}</a>` : ""}`;
+}
+
+function renderPins(list) {
+  const L = window.L;
+  if (!S.map || !L) return;
+  S.layer.clearLayers();
+  if (S.sort === "route" && list.length > 1) {
+    const pts = (S.me ? [S.me] : []).concat(list.map((r) => r.pos)).map((p) => [p.lat, p.lng]);
+    L.polyline(pts, { color: "#00e5ff", weight: 4, opacity: .85, dashArray: "2 8", lineCap: "round", interactive: false }).addTo(S.layer);
+  }
+  list.forEach((r, i) => {
+    const m = L.marker([r.pos.lat, r.pos.lng], {
+      icon: L.divIcon({ className: "vm-pin-wrap", html: pinHtml(i + 1, r), iconSize: [34, 34], iconAnchor: [17, 17] }),
+      keyboard: false, title: S.ctx.h.shopOf(r.v) || "", riseOnHover: true,
+      zIndexOffset: S.sel === r.v.id ? 1000 : 0,
+    }).addTo(S.layer);
+    m.on("click", () => select(r.v.id, false));
+  });
+}
+
+function sheetH() { const s = $("#vmSheet"); return s ? s.getBoundingClientRect().height : 0; }
+function topH() { const t = S.root && S.root.querySelector(".vm-top"); return t ? t.getBoundingClientRect().bottom : 0; }
+
+function fitAll(animate = true) {
+  if (!S.map) return;
+  const pts = S.rows.filter((r) => r.pos).map((r) => [r.pos.lat, r.pos.lng]);
+  if (S.me && (S.sort !== "plan" || !pts.length)) pts.push([S.me.lat, S.me.lng]);
+  const opt = { paddingTopLeft: [36, topH() + 24], paddingBottomRight: [64, sheetH() + 24], maxZoom: 16, animate };
+  if (pts.length > 1) S.map.fitBounds(pts, opt);
+  else if (pts.length === 1) S.map.setView(pts[0], 16, { animate });
+}
+
+// 選んだ店がシートに隠れないように、少し上にずらして見せる
+function panToPos(pos) {
+  if (!S.map || !pos) return;
+  const z = Math.max(S.map.getZoom(), 15);
+  const p = S.map.project([pos.lat, pos.lng], z).add([0, (sheetH() - topH()) / 2]);
+  S.map.setView(S.map.unproject(p, z), z, { animate: true });
+}
+
+function select(id, pan) {
+  S.sel = id;
+  render();
+  const r = S.rows.find((x) => x.v.id === id);
+  if (pan && r && r.pos) panToPos(r.pos);
+  if (pan) setSheet(false);
+}
+
+function onClick(e) {
+  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-sort],[data-vm-pick],[data-vm-report]");
+  if (!t) return;
+  if (t.dataset.vmSet) { if (t.dataset.vmSet !== S.setKey) { S.setKey = t.dataset.vmSet; S.sel = null; S.fitted = false; loadRows(); } return; }
+  if (t.dataset.vmSort) { setSort(t.dataset.vmSort); return; }
+  if (t.dataset.vmPick) { select(t.dataset.vmPick, true); return; }
+  if (t.dataset.vmReport) {
+    const r = S.rows.find((x) => x.v.id === t.dataset.vmReport);
+    closeVisitMap();
+    if (r) S.ctx.onReport(r.v);
+    return;
+  }
+  switch (t.dataset.vm) {
+    case "close": closeVisitMap(); break;
+    case "zin": S.map && S.map.zoomIn(1); break;
+    case "zout": S.map && S.map.zoomOut(1); break;
+    case "fit": fitAll(); break;
+    case "me": locate(true); break;
+    case "sheet": setSheet(!S.sheetOpen); break;
+    case "unsel": S.sel = null; render(); break;
+  }
+}
+
+async function setSort(k) {
+  S.sort = k;
+  S.notice = "";
+  if ((k === "near" || k === "route") && !S.me) {
+    render();
+    const ok = await locate(false);
+    if (!ok) S.notice = "現在地を使えませんでした（位置情報の許可を確認してください）。";
+  }
+  render();
+  if (k !== "plan") setSheet(true);
+}
+
+// ---------- 現在地 ----------
+function drawMe() {
+  const L = window.L;
+  if (!S.map || !L || !S.me) return;
+  if (!S.meMarker) {
+    S.meMarker = L.marker([S.me.lat, S.me.lng], {
+      icon: L.divIcon({ className: "vm-pin-wrap", html: '<span class="vm-me"></span>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+      interactive: false, keyboard: false, zIndexOffset: -100,
+    }).addTo(S.map);
+  } else S.meMarker.setLatLng([S.me.lat, S.me.lng]);
+}
+function locate(pan) {
+  return new Promise((res) => {
+    if (!navigator.geolocation) { S.ctx.toast("この端末では現在地を使えません"); res(false); return; }
+    const btn = $('[data-vm="me"]');
+    btn && btn.classList.add("busy");
+    navigator.geolocation.getCurrentPosition((p) => {
+      btn && btn.classList.remove("busy");
+      S.me = { lat: p.coords.latitude, lng: p.coords.longitude };
+      drawMe();
+      if (pan && S.map) S.map.setView([S.me.lat, S.me.lng], Math.max(S.map.getZoom(), 15), { animate: true });
+      watchMe();
+      render();
+      res(true);
+    }, () => {
+      btn && btn.classList.remove("busy");
+      if (pan) S.ctx.toast("現在地を取得できませんでした");
+      res(false);
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  });
+}
+// 開いている間は、青い点だけ動かす（並び順は、並び替えを押したときに決め直す）
+function watchMe() {
+  if (S.meWatch != null || !navigator.geolocation) return;
+  S.meWatch = navigator.geolocation.watchPosition((p) => {
+    S.me = { lat: p.coords.latitude, lng: p.coords.longitude };
+    drawMe();
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
+}
+async function locateIfAllowed() {
+  try {
+    const st = await navigator.permissions?.query({ name: "geolocation" });
+    if (st && st.state === "granted") locate(false);
+  } catch { /* 許可の状態が分からなければ、押したときに聞く */ }
+}
+
+// ---------- 一覧を読み込んで、位置を調べる ----------
+function loadRows() {
+  const h = S.ctx.h;
+  S.sets = S.ctx.sets();
+  const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
+  if (set) S.setKey = set.key;
+  const list = set ? set.list : [];
+  const old = new Map(S.rows.map((r) => [r.v.id, r]));
+  S.rows = list.map((v) => {
+    const prev = old.get(v.id);
+    const same = prev && h.mapsUrlOf(prev.v) === h.mapsUrlOf(v) && h.addrQuery(prev.v) === h.addrQuery(v);
+    return { v, done: h.isDone(v), pos: same ? prev.pos : knownPos(v, h), busy: false };
+  });
+  if (S.sel && !S.rows.some((r) => r.v.id === S.sel)) S.sel = null;
+  const todo = S.rows.filter((r) => !r.pos && (h.mapsUrlOf(r.v) || h.addrQuery(r.v)));
+  const gen = ++S.gen;
+  S.resolving = todo.length;
+  todo.forEach((r) => {
+    r.busy = true;
+    findPos(r.v, h).then((pos) => {
+      r.busy = false;
+      if (pos) r.pos = pos;
+      if (!S.open || gen !== S.gen) return;
+      S.resolving = Math.max(0, S.resolving - 1);
+      if (!S.resolving && !S.fitted) { S.fitted = true; scheduleRender(); setTimeout(() => fitAll(), 60); }
+      else scheduleRender();
+    });
+  });
+  render();
+  if (!S.fitted && S.map) {
+    if (!S.resolving) S.fitted = true;
+    setTimeout(() => fitAll(false), 0);
+  }
+}
+let raf = 0;
+function scheduleRender() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }
+
+function onKey(e) { if (e.key === "Escape" && S.open) closeVisitMap(); }
+function onPop() { if (S.open) { S.histPushed = false; closeVisitMap(); } }
+
+/**
+ * 地図を開く。
+ * ctx.sets()：[{ key, label, title, sub, list }]（表示する一覧。毎回作り直す）
+ * ctx.h：表示用の関数（店名・住所など）、ctx.onReport(v)：「報告する」、ctx.toast(msg)
+ */
+export async function openVisitMap(ctx) {
+  if (S.open) return;
+  S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "plan"; S.sheetOpen = false;
+  const sets = ctx.sets();
+  S.setKey = (sets.find((s) => s.list.length) || sets[0] || {}).key || "sched";
+  S.root = buildDom();
+  document.body.appendChild(S.root);
+  document.body.classList.add("vm-open");
+  requestAnimationFrame(() => S.root && S.root.classList.add("show"));
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("popstate", onPop);
+  try { history.pushState({ dcVisitMap: 1 }, ""); S.histPushed = true; } catch { S.histPushed = false; }
+  // 右のボタンは、下のシートの高さに合わせて上下する
+  const sheet = S.root.querySelector(".vm-sheet");
+  const setH = () => S.root && S.root.style.setProperty("--vm-sheet-h", `${Math.round(sheet.getBoundingClientRect().height)}px`);
+  if (window.ResizeObserver) { S.ro = new ResizeObserver(setH); S.ro.observe(sheet); }
+  // 地図より先に一覧を出しておく（地図の読み込みを待たない）
+  loadRows();
+  setH();
+  let L;
+  try { L = await loadLeaflet(); } catch (e) {
+    if (S.open) $("#vmMap").innerHTML = `<p class="vm-map-err">${ctx.h.esc(e.message)}</p>`;
+    return;
+  }
+  if (!S.open) return;
+  S.map = L.map($("#vmMap"), {
+    zoomControl: false, attributionControl: false, minZoom: 5, maxZoom: 19,
+    zoomSnap: 0.25, zoomDelta: 1, wheelPxPerZoomLevel: 90, tapTolerance: 18, bounceAtZoomLimits: false,
+  });
+  L.control.attribution({ prefix: false, position: "topright" }).addTo(S.map);
+  L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR, updateWhenZooming: false, keepBuffer: 4 }).addTo(S.map);
+  S.layer = L.layerGroup().addTo(S.map);
+  S.map.setView([35.68, 139.76], 11);
+  S.map.on("click", () => { if (S.sel) { S.sel = null; render(); } else if (S.sheetOpen) setSheet(false); });
+  render();
+  if (!S.resolving) S.fitted = true;
+  setTimeout(() => { if (S.map) { S.map.invalidateSize(); fitAll(false); } }, 30);
+  locateIfAllowed();
+}
+
+/** 開いている地図の一覧を作り直す（訪問のデータが変わったとき） */
+export function refreshVisitMap() { if (S.open) loadRows(); }
+
+export function closeVisitMap() {
+  if (!S.open) return;
+  S.open = false;
+  document.removeEventListener("keydown", onKey);
+  window.removeEventListener("popstate", onPop);
+  if (S.histPushed) { S.histPushed = false; try { if (history.state && history.state.dcVisitMap) history.back(); } catch { /* なし */ } }
+  if (S.meWatch != null) { navigator.geolocation.clearWatch(S.meWatch); S.meWatch = null; }
+  if (S.ro) { S.ro.disconnect(); S.ro = null; }
+  if (S.map) { S.map.remove(); S.map = null; }
+  S.meMarker = null; S.layer = null;
+  document.body.classList.remove("vm-open");
+  const root = S.root; S.root = null;
+  if (root) root.remove();
+}

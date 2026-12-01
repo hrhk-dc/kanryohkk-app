@@ -30,9 +30,11 @@
     <button id="installBtn" class="btn primary small hidden" type="button">アプリをインストール</button>
   </div>
   <!-- 元に戻す・やり直す（完了報告のときだけ。タイトルの下に並べ、上のバーと一緒に隠れる・出る） -->
-  <div id="histBar" class="hist-bar hidden-logged-out" role="group" aria-label="元に戻す・やり直す">
+  <div id="histBar" class="hist-bar hidden-logged-out" role="group" aria-label="元に戻す・やり直す・地図で見る">
     <button id="undoBtn" class="hist-btn" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5L4.5 10.5l4 4"/><path d="M4.5 10.5h10a5 5 0 010 10H11"/></svg><span>元に戻す</span></button>
     <button id="redoBtn" class="hist-btn" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 6.5l4 4-4 4"/><path d="M19.5 10.5h-10a5 5 0 000 10H13"/></svg><span>やり直す</span></button>
+    <!-- 地図で見る：予定のお店を番号つきのピンで地図に出す（並び替え・ルート組み）。右端に置く -->
+    <button id="mapViewBtn" class="hist-btn hist-map" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></svg><span>地図で見る</span></button>
   </div>
 </header>
 <div class="ml-sort-wrap">
