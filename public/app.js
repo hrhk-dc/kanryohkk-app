@@ -2608,14 +2608,31 @@ function missingVisits() {
 
 /* ---------- 地図で見る（予定のお店を番号つきのピンで地図に。並び替え・ルート組み） ---------- */
 const mapsUrlOf = (v) => (v.items || []).find((i) => i.type === "maps" && i.value)?.value || "";
+/* 地図の一覧：今日・明日・日付（選んだ日）・すべて。担当者・業種・状態の絞り込みは予定画面と同じ */
+function schedFilter(v) {
+  const pF = $("#schedPerson")?.value ?? "__me", iF = $("#schedIndustry")?.value || "", stF = $("#schedStatus")?.value || "";
+  return personMatch(v, pF) && industryMatch(v, iF) && (!stF || (stF === "done") === visitStatus(v).done);
+}
+const byTimeCase = (a, b) => timeOf(a).localeCompare(timeOf(b)) || caseNum(a) - caseNum(b);
+const dayVisits = (day) => visits.filter((v) => v.visitDate === day && schedFilter(v)).sort(byTimeCase);
+// すべて：今日から先の予定と、直近2週間で報告がまだの訪問（日付の順）
+function allMapVisits() {
+  const t = today(), from = ymd(new Date(Date.now() - 14 * 864e5));
+  return visits.filter((v) => v.visitDate && schedFilter(v) && (v.visitDate >= t || (v.visitDate >= from && !visitStatus(v).done)))
+    .sort((a, b) => a.visitDate.localeCompare(b.visitDate) || byTimeCase(a, b));
+}
+const mdJa = (s) => dateShortJa(s).replace(/^\d{4}\//, ""); // 12/2（火）
+const dayAfter = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
 const visitMapCtx = {
-  sets: () => {
-    const day = schedDay();
-    const pF = $("#schedPerson")?.value ?? "__me";
-    const dayWord = schedMode === "0" ? "今日" : schedMode === "1" ? "明日" : "";
+  initial: () => (schedMode === "0" ? { key: "today" } : schedMode === "1" ? { key: "tomorrow" } : { key: "pick", pickDate: schedDay() }),
+  sets: ({ pickDate } = {}) => {
+    const who = schedWho($("#schedPerson")?.value ?? "__me").replace(/の$/, "");
+    const t = today(), tm = tomorrow(), pd = pickDate || dayAfter(2);
     return [
-      { key: "sched", label: "予定", title: `${dayWord ? dayWord + "の予定" : fmtDateJa(day) + "の予定"}`, sub: `${dayWord ? fmtDateJa(day) + "・" : ""}${schedWho(pF).replace(/の$/, "")}`, list: schedVisits() },
-      { key: "missing", label: "報告まだ", title: "報告がまだの訪問", sub: "直近2週間・自分", list: missingVisits() },
+      { key: "today", label: "今日", title: "今日の予定", sub: `${fmtDateJa(t)}・${who}`, list: dayVisits(t) },
+      { key: "tomorrow", label: "明日", title: "明日の予定", sub: `${fmtDateJa(tm)}・${who}`, list: dayVisits(tm) },
+      { key: "pick", label: "日付", title: `${fmtDateJa(pd)}の予定`, sub: who, list: dayVisits(pd), pick: true, date: pd, dateLabel: mdJa(pd) },
+      { key: "all", label: "すべて", title: "すべての予定", sub: `今日から先と報告まだ・${who}`, list: allMapVisits(), showDate: true },
     ];
   },
   h: {
@@ -2630,7 +2647,7 @@ const visitMapCtx = {
   toast: (m) => toast(m),
   // 簡易編集（自分が登録した訪問・管理者のみ）
   canEdit: (v) => canModify(v),
-  dateText: (v) => dateShortJa(v.visitDate) || "日付未定",
+  dateText: (v) => mdJa(v.visitDate) || "日付未定",
   editTime: (v) => new Promise((res) => {
     openTimePicker({ value: (v.items || []).find((i) => i.type === "time")?.value || "", title: "訪問予定時刻", onDone: async (val) => res(await saveVisitTime(v, val)) });
   }),

@@ -131,7 +131,7 @@ function findPos(v, h) {
 
 // ---------- 画面 ----------
 const S = {
-  open: false, ctx: null, sets: [], setKey: "sched", sort: "plan", sel: null, me: null, meWatch: null,
+  open: false, ctx: null, sets: [], setKey: "today", pickDate: "", sort: "plan", sel: null, me: null, meWatch: null,
   rows: [], missing: new Set(), sheetOpen: false, map: null, layer: null, meMarker: null, root: null,
   fitted: false, notice: "", resolving: 0, histPushed: false, gen: 0,
 };
@@ -149,6 +149,7 @@ function buildDom() {
       <div class="vm-top-row">
         <button type="button" class="vm-icon-btn" data-vm="close" aria-label="地図を閉じる">${ic("close")}</button>
         <div class="vm-title"><b id="vmTitle"></b><small id="vmSub"></small></div>
+        <label class="vm-chip vm-pick hidden" id="vmPick" aria-label="日付を選ぶ">${ic("cal")}<span id="vmPickTx"></span><input type="date" class="vm-date-in" id="vmPickIn"></label>
       </div>
       <div class="seg vm-sets" id="vmSets"></div>
     </header>
@@ -170,7 +171,11 @@ function buildDom() {
       <div class="vm-actions" id="vmActions"></div>
     </section>`;
   root.addEventListener("click", onClick);
-  root.addEventListener("change", (e) => { const d = e.target.closest("[data-vm-date]"); if (d) editDate(d.dataset.vmDate, d.value); });
+  root.addEventListener("change", (e) => {
+    const d = e.target.closest("[data-vm-date]");
+    if (d) { editDate(d.dataset.vmDate, d.value); return; }
+    if (e.target.id === "vmPickIn" && e.target.value && e.target.value !== S.pickDate) { S.pickDate = e.target.value; S.sel = null; S.fitted = false; loadRows(); }
+  });
   const grab = root.querySelector(".vm-grab");
   let y0 = null;
   grab.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; }, { passive: true });
@@ -202,7 +207,7 @@ function ordered() {
 function noteText(list) {
   const h = S.ctx.h;
   const parts = [];
-  if (S.sort === "plan") parts.push("予定の時間の順に番号を付けています。");
+  if (S.sort === "plan") parts.push(curSet()?.showDate ? "日付と時間の順に番号を付けています。" : "予定の時間の順に番号を付けています。");
   if (S.sort === "route") {
     const total = pathLen(list.map((r) => r.pos), list.map((_, i) => i), S.me);
     parts.push(S.me
@@ -225,13 +230,24 @@ function legText(list, i) {
   return "";
 }
 
+const curSet = () => S.sets.find((s) => s.key === S.setKey) || S.sets[0];
+
 function render() {
   if (!S.open || !S.ctx) return;
   const h = S.ctx.h;
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   $("#vmTitle").textContent = set ? set.title : "";
   $("#vmSub").textContent = set ? `${set.sub ? set.sub + "・" : ""}${S.rows.length}件` : "";
-  $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)} ${s.list.length}</button>`).join("");
+  $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)}${s.pick && s.key !== S.setKey ? "" : ` <span class="vm-cnt">${s.list.length}</span>`}</button>`).join("");
+  // 「日付」のときだけ、題名の右に日付を選ぶボタン（中身は作り直さず、開いている日付の画面を閉じない）
+  const pk = $("#vmPick"), pin = $("#vmPickIn");
+  if (pk && pin) {
+    pk.classList.toggle("hidden", !(set && set.pick));
+    if (set && set.pick) {
+      $("#vmPickTx").textContent = set.dateLabel || "日付を選ぶ";
+      if (pin.value !== (set.date || "")) pin.value = set.date || "";
+    }
+  }
   S.root.querySelectorAll("[data-vm-sort]").forEach((b) => b.classList.toggle("active", b.dataset.vmSort === S.sort));
 
   const list = ordered();
@@ -240,7 +256,7 @@ function render() {
 
   // 一覧
   $("#vmList").innerHTML = list.map((r, i) => {
-    const v = r.v, t = h.timeText(v), leg = legText(list, i);
+    const v = r.v, t = [curSet()?.showDate && S.ctx.dateText ? S.ctx.dateText(v) : "", h.timeText(v)].filter(Boolean).join(" "), leg = legText(list, i);
     return `<li class="${S.sel === v.id ? "on" : ""}${r.done ? " done" : ""}" data-vm-pick="${h.esc(v.id)}">
       <span class="vm-no${String(i + 1).length > 1 ? " two" : ""}">${i + 1}</span>
       <div class="vm-li-main"><b>${h.esc(h.shopOf(v) || "（店舗名なし）")}</b>
@@ -276,7 +292,7 @@ function renderCard(list, no) {
   box.innerHTML = `<div class="vm-card-in">
       ${n ? `<span class="vm-no big${String(n).length > 1 ? " two" : ""}">${n}</span>` : ""}
       <div class="vm-card-main">
-        <div class="vm-card-top">${h.timeText(v) ? `<b>${h.esc(h.timeText(v))}</b>` : ""}${v.caseNo ? `<span class="case-no">${h.esc(v.caseNo)}</span>` : ""}${h.statusHtml(v)}</div>
+        <div class="vm-card-top">${curSet()?.showDate && S.ctx.dateText ? `<b>${h.esc(S.ctx.dateText(v))}</b>` : ""}${h.timeText(v) ? `<b>${h.esc(h.timeText(v))}</b>` : ""}${v.caseNo ? `<span class="case-no">${h.esc(v.caseNo)}</span>` : ""}${h.statusHtml(v)}</div>
         <div class="vm-card-name">${h.esc(h.shopOf(v) || "（店舗名なし）")}</div>
         <div class="vm-card-sub">${[h.placeOf(v), h.industryOf(v), h.personOf(v)].filter(Boolean).map(h.esc).join(" · ")}</div>
         ${addr || dist ? `<div class="vm-card-sub">${[addr, dist].filter(Boolean).map(h.esc).join(" · ")}</div>` : ""}
@@ -335,7 +351,7 @@ function renderPins(list) {
   const L = window.L;
   if (!S.map || !L) return;
   S.layer.clearLayers();
-  if (list.length > 1) {
+  if (list.length > 1 && (S.sort === "route" || !curSet()?.showDate)) {
     const pts = (S.sort === "route" && S.me ? [S.me] : []).concat(list.map((r) => r.pos)).map((p) => [p.lat, p.lng]);
     L.polyline(pts, { color: "#00e5ff", weight: 4, opacity: .85, dashArray: "2 8", lineCap: "round", interactive: false }).addTo(S.layer);
   }
@@ -388,7 +404,13 @@ function onClick(e) {
     if (r) S.ctx.onEdit(r.v);
     return;
   }
-  if (t.dataset.vmSet) { if (t.dataset.vmSet !== S.setKey) { S.setKey = t.dataset.vmSet; S.sel = null; S.fitted = false; loadRows(); } return; }
+  if (t.dataset.vmSet) {
+    const k = t.dataset.vmSet;
+    if (k !== S.setKey) { S.setKey = k; S.sel = null; S.fitted = false; loadRows(); render(); }
+    // 「日付」を押したら、そのまま日付を選ぶ画面を開く
+    if (curSet()?.pick) { const pin = $("#vmPickIn"); try { pin && pin.showPicker && pin.showPicker(); } catch { /* 右上の日付ボタンから選べる */ } }
+    return;
+  }
   if (t.dataset.vmSort) { setSort(t.dataset.vmSort); return; }
   if (t.dataset.vmPick) { select(t.dataset.vmPick, true); return; }
   if (t.dataset.vmReport) {
@@ -469,9 +491,10 @@ async function locateIfAllowed() {
 // ---------- 一覧を読み込んで、位置を調べる ----------
 function loadRows() {
   const h = S.ctx.h;
-  S.sets = S.ctx.sets();
+  S.sets = S.ctx.sets({ pickDate: S.pickDate });
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   if (set) S.setKey = set.key;
+  if (set && set.pick && set.date) S.pickDate = set.date;
   const list = set ? set.list : [];
   const old = new Map(S.rows.map((r) => [r.v.id, r]));
   S.rows = list.map((v) => {
@@ -508,15 +531,19 @@ function onPop() { if (S.open) { S.histPushed = false; closeVisitMap(); } }
 
 /**
  * 地図を開く。
- * ctx.sets()：[{ key, label, title, sub, list }]（表示する一覧。毎回作り直す）
+ * ctx.sets({ pickDate })：[{ key, label, title, sub, list, pick?, date?, dateLabel?, showDate? }]（表示する一覧。毎回作り直す）
+ *   pick：日付を選ぶ一覧（date が選んだ日）。showDate：何日分も入る一覧（日付も出す）
+ * ctx.initial()：開いたときの一覧 { key, pickDate }（任意）
  * ctx.h：表示用の関数（店名・住所など）、ctx.onReport(v)：「報告する」、ctx.toast(msg)
  * 簡易編集（任意）：ctx.canEdit(v)、ctx.editTime(v)→変えたら true、ctx.saveDate(v, 'YYYY-MM-DD')→true、ctx.dateText(v)、ctx.onEdit(v)：「詳しく編集」
  */
 export async function openVisitMap(ctx) {
   if (S.open) return;
   S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "plan"; S.sheetOpen = false;
-  const sets = ctx.sets();
-  S.setKey = (sets.find((s) => s.list.length) || sets[0] || {}).key || "sched";
+  const init = (ctx.initial && ctx.initial()) || {};
+  S.pickDate = init.pickDate || "";
+  const sets = ctx.sets({ pickDate: S.pickDate });
+  S.setKey = (sets.find((s) => s.key === init.key) || sets.find((s) => s.list.length) || sets[0] || {}).key || "today";
   S.root = buildDom();
   document.body.appendChild(S.root);
   document.body.classList.add("vm-open");

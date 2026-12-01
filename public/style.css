@@ -1829,6 +1829,9 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .vm-title small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vm-root .seg { margin: 0; }
 .vm-sets { margin-top: 10px !important; }
+.vm-sets .vm-cnt { opacity: .62; font-weight: 500; margin-left: 2px; }
+.vm-pick { flex: none; margin-left: auto; }
+.vm-title { flex: 1; }
 .vm-root .seg-btn { padding: 8px 8px; font-size: 13.5px; white-space: nowrap; }
 
 /* 丸いボタン（閉じる・拡大・縮小・全体・現在地） */
