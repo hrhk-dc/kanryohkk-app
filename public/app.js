@@ -2548,7 +2548,7 @@ function visitMiniHtml(v, opts = {}) {
       ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a>` : ""}
       ${demoLinksHtml(v.demoUrl || itemVal(v.items, "demoUrl"))}
       ${st.done ? "" : `<button class="btn small primary" type="button" data-report-visit="${esc(v.id)}">報告する</button>`}
-      ${canModify(v) ? `<button class="btn small" type="button" data-sedit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-sdel="${esc(v.id)}">削除</button>` : ""}
+      ${canModify(v) ? `<div class="btn-row row-actions"><button class="btn small" type="button" data-sedit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-sdel="${esc(v.id)}">削除</button></div>` : ""}
     </div>
   </div>`;
 }
