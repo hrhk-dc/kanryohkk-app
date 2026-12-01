@@ -57,6 +57,12 @@
       <button class="menu-item menu-go-btn" type="button" data-app-go="dc"><span>完了報告へ</span></button>
     </div>
     <div class="menu-sep" role="separator"></div>
+    <!-- 集計・管理（管理者だけ。完了報告のときだけ出す。下のタブからこちらへ移した） -->
+    <div class="menu-group dc-only-menu hidden" id="menuAdminGroup">
+      <button class="menu-item" type="button" data-menu-tab="stats" id="menuStats"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>集計</span></button>
+      <button class="menu-item" type="button" data-menu-tab="admin" id="menuAdmin"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg><span>管理</span></button>
+    </div>
+    <div class="menu-sep dc-only-menu hidden" id="menuAdminSep" role="separator"></div>
     <div class="menu-group ml-only" id="menuMl">
       <button class="menu-item" type="button" data-ml-act="block"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></svg><span>訪問NG一覧</span></button>
     </div>
@@ -164,8 +170,6 @@
       <button class="tab" data-tab="form" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><span>完了報告</span></button>
       <button class="tab" data-tab="visits" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>訪問リスト</span></button>
       <button class="tab" data-tab="list" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5h12M8 12h12M8 17.5h12"/><circle cx="4" cy="6.5" r="1" /><circle cx="4" cy="12" r="1"/><circle cx="4" cy="17.5" r="1"/></svg><span>報告一覧</span></button>
-      <button class="tab hidden" data-tab="stats" id="statsTab" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>集計</span></button>
-      <button class="tab hidden" data-tab="admin" id="adminTab" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg><span>管理</span></button>
       <!-- マップリストの下のタブ（同じ棒・同じ見た目。マップリストのモードのときだけ出す。切り替えは app.js） -->
       <button class="tab ml-tab" type="button" data-ml-nav="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>検索</span></button>
       <button class="tab ml-tab" type="button" data-ml-nav="proposal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg><span>提案リスト</span></button>
@@ -429,8 +433,8 @@
           <dt>完了報告</dt><dd>訪問の結果を入力して保存します。</dd>
           <dt>訪問リスト</dt><dd>翌日に回る訪問先を作ります。Googleマップのリンクを貼ると、店舗名や住所が自動で入ります。</dd>
           <dt>報告一覧</dt><dd>これまでの報告を並べます。キーワード・結果・担当者で絞り込めます。</dd>
-          <dt>集計</dt><dd>期間ごとの訪問・報告・成約の数と成約率を、担当者別・地域別に見られます。（管理者のみ）</dd>
-          <dt>管理</dt><dd>メンバーの追加、入力項目（フォーマット）の編集、CSVのダウンロードができます。（管理者のみ）</dd>
+          <dt>集計</dt><dd>期間ごとの訪問・報告・成約の数と成約率を、担当者別・地域別に見られます。（管理者のみ。右上のメニューから開きます）</dd>
+          <dt>管理</dt><dd>メンバーの追加、入力項目（フォーマット）の編集、CSVのダウンロードができます。（管理者のみ。右上のメニューから開きます）</dd>
         </dl>
 
         <h3>マップリスト</h3>
@@ -464,10 +468,10 @@
           <li><b>報告を直す・消す</b>：報告一覧の「編集」「削除」から。直せるのは自分が書いた報告と、管理者の報告です。消したときは、上の「戻る」で元に戻せます。</li>
           <li><b>訪問の時刻を変える</b>：時刻をタップすると、回して選べます（24時間表記。例：14時30分）。</li>
           <li><b>担当者名を自動で入れる</b>：右上の三本線メニューの「名前を設定」で自分の名前を固定すると、担当者名に自動で入ります。</li>
-          <li><b>メンバーを追加する</b>：管理者だけができます。管理タブで、メールアドレスを入れて「追加」します。</li>
+          <li><b>メンバーを追加する</b>：管理者だけができます。右上のメニューの「管理」で、メールアドレスを入れて「追加」します。</li>
           <li><b>使えない・許可待ちと出る</b>：管理者に「利用を申請」してください。許可されると使えるようになります。</li>
         </ul>
-        <p class="hint">タブは画面の下のバーで切り替えます。右上の三本線（≡）には、このアプリの説明・リンクのコピー・名前の設定・ログアウトがあります。</p>
+        <p class="hint">タブは画面の下のバーで切り替えます。右上の三本線（≡）には、集計・管理（管理者のみ）、このアプリの説明・リンクのコピー・名前の設定・ログアウトがあります。</p>
       </div>
     </div>
   </section>

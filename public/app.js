@@ -654,8 +654,9 @@ function applyAccess() {
   document.body.classList.toggle("member", ok); // アプリの切り替えは、メンバーにだけ出す
   if (!ok && curApp === "ml") window.dcSwitchApp("dc");
   $("#userEmail").textContent = currentUser.email + (isAdmin() ? "（管理者）" : "");
-  $("#adminTab").classList.toggle("hidden", !isAdmin());
-  $("#statsTab").classList.toggle("hidden", !isAdmin());
+  // 集計・管理は右上のメニューの中（管理者だけに出す）
+  $("#menuAdminGroup").classList.toggle("hidden", !isAdmin());
+  $("#menuAdminSep").classList.toggle("hidden", !isAdmin());
   if (!isAdmin() && (!$("#tab-admin").classList.contains("hidden") || !$("#tab-stats").classList.contains("hidden"))) showTab("today");
   if (!ok) { stopData(); renderPending(); return; }
   if (!$("#visitDate").value) $("#visitDate").value = tomorrow();
@@ -838,9 +839,9 @@ function showTab(name) {
 const NAV_PAD = 24, NAV_H = 72, NAV_BUMP = 6.5;
 let navCx = null, navAnim = null, navTarget = null;
 const navReduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-function navOutline(W, cx, hw) {
+function navOutline(W, cx, hw, bump = NAV_BUMP) {
   // 丘は左右同じ幅。端のタブでは、丘の裾をピル角の弧の上（上辺とほぼ同じ高さ）に載せ、切らない
-  const top = NAV_PAD, bot = NAV_PAD + NAV_H, r = NAV_H / 2, peak = top - NAV_BUMP, mid = top + r;
+  const top = NAV_PAD, bot = NAV_PAD + NAV_H, r = NAV_H / 2, peak = top - bump, mid = top + r;
   const f = (n) => Math.round(n * 10) / 10;
   const x0 = cx - hw, x1 = cx + hw;
   const arcY = (x) => (x >= r && x <= W - r) ? top : mid - Math.sqrt(r * r - Math.pow(x < r ? r - x : x - (W - r), 2));
@@ -865,8 +866,21 @@ function drawNav(cx) {
   set("navGlowIn", { cx, cy: NAV_PAD + 1, rx: hw * 1.35, ry: 24 });
   set("navBloom", { cx: W / 2, cy: NAV_PAD + NAV_H / 2, rx: W * .44, ry: 30 });
 }
+// 下のタブにない画面（右上メニューから開く集計・管理など）を開いているときは、丘のない平らな棒にする
+function drawNavFlat() {
+  const nav = $("#mainNav"), W = nav?.clientWidth;
+  if (!W) return;
+  const cx = W / 2, d = navOutline(W, cx, 30, 0), set = (id, a) => { const e = $("#" + id); for (const k in a) e.setAttribute(k, a[k]); };
+  ["navFill", "navRim", "navRimGlow", "navClipPath"].forEach((id) => set(id, { d }));
+  set("navGlowIn", { cx, cy: NAV_PAD + 1, rx: 0, ry: 0 });
+  set("navBloom", { cx, cy: NAV_PAD + NAV_H / 2, rx: W * .44, ry: 30 });
+}
 function layoutNav(animate) {
   const nav = $("#mainNav"), active = nav?.querySelector(".tab.active");
+  if (nav && !active && nav.offsetWidth) {
+    if (navAnim) { cancelAnimationFrame(navAnim); navAnim = null; }
+    navTarget = null; drawNavFlat(); return;
+  }
   if (!active || !active.offsetWidth) return;
   const target = active.offsetLeft + active.offsetWidth / 2;
   if (navAnim && target === navTarget) return;
@@ -894,7 +908,7 @@ function layoutNav(animate) {
   const redraw = () => requestAnimationFrame(() => { navTarget = null; layoutNav(false); });
   if ("ResizeObserver" in window) new ResizeObserver(redraw).observe(nav);
   window.addEventListener("resize", redraw);
-  // 集計・管理タブの出し入れ（管理者6／作業員4）に合わせて引き直す
+  // タブの出し入れ（完了報告とマップリストの切り替えなど）に合わせて引き直す
   new MutationObserver(() => requestAnimationFrame(() => layoutNav(true))).observe(nav, { attributes: true, attributeFilter: ["class"], subtree: true });
   redraw();
 })();
@@ -3326,7 +3340,9 @@ function setTabsMode(mode) {
   const nav = document.getElementById("mainNav");
   if (!nav) return;
   if (mode === "ml") {
-    const cur = nav.querySelector(":scope > .tab.active:not(.ml-tab)")?.dataset.tab;
+    // 集計・管理・このアプリについて（右上メニューから開く画面）は下のタブにないので、開いている画面から拾う
+    const cur = nav.querySelector(":scope > .tab.active:not(.ml-tab)")?.dataset.tab
+      || ["stats", "admin", "about"].find((n) => document.getElementById(`tab-${n}`) && !document.getElementById(`tab-${n}`).classList.contains("hidden"));
     if (cur) dcTabName = cur;
     nav.querySelectorAll(":scope > .tab:not(.ml-tab)").forEach((b) => b.classList.remove("active"));
     document.body.appendChild(nav);
