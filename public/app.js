@@ -1251,6 +1251,20 @@ const itemsDl = (items) => {
   return filled.length ? `<dl class="report-items">${filled.map((i) => `<dt>${esc(i.label)}</dt><dd>${valueHtml(i)}</dd>`).join("")}</dl>` : "";
 };
 
+/* 訪問カードの項目：GoogleマップのURLは文字では出さず、「URLをコピー」だけを担当者名の行の右に置く
+   （担当者名がないときは、項目の先頭にボタンだけ置く） */
+const visitItemsDl = (items) => {
+  const maps = items.find((i) => i.type === "maps" && i.value)?.value || "";
+  const shown = items.filter((i) => i.type !== "maps" && i.value);
+  const copy = maps ? `<button class="btn small" type="button" data-copy="${esc(maps)}">URLをコピー</button>` : "";
+  const hasPerson = shown.some((i) => i.id === "personName");
+  if (!shown.length && !copy) return "";
+  const rows = shown.map((i) => i.id === "personName" && copy
+    ? `<dt>${esc(i.label)}</dt><dd class="with-btn"><span>${valueHtml(i)}</span>${copy}</dd>`
+    : `<dt>${esc(i.label)}</dt><dd>${valueHtml(i)}</dd>`).join("");
+  return `<dl class="report-items">${!hasPerson && copy ? `<dd class="with-btn only-btn">${copy}</dd>` : ""}${rows}</dl>`;
+};
+
 /* ---------- 完了報告フォーム ---------- */
 /* 1回の完了報告に複数の案件を入れられる（作成者が「＋ 別の案件を追加」で増やす）。
    保存時は案件ごとに1件の報告として登録する */
@@ -2262,7 +2276,7 @@ function renderVisitList() {
         ${st.done ? "" : `<button class="btn small primary" type="button" data-report-visit="${esc(v.id)}">この訪問を報告する</button>`}
         ${v.demoUrl ? `<a class="btn small demo-open pill-plate" href="${esc(v.demoUrl)}" target="_blank" rel="noopener">デモサイトを開く</a><button class="btn small pill-plate" type="button" data-copy="${esc(v.demoUrl)}">デモURLをコピー</button>` : ""}
       </div>
-      ${itemsDl(main)}
+      ${visitItemsDl(main)}
       ${more.some((i) => i.value) ? `<details class="report-details"><summary>店舗の詳細（住所・営業時間など）</summary>${itemsDl(more)}</details>` : ""}
       <div class="report-foot"><span>${esc(v.authorEmail)}・${fmtTs(v.createdAt)}</span>${actions}</div>
     </div>`;
