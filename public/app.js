@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { INDUSTRIES, classifyIndustry } from "./industry.js";
+import { openVisitMap, refreshVisitMap } from "./visit-map.js";
 
 /* ---------- 設定 ---------- */
 const ADMIN_EMAIL = "hrhk@dc-hm.com";
@@ -2135,7 +2136,18 @@ async function saveVisitTime(v, value) {
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
     historyUpdate("visits", v, ["items"], { items }, "訪問時刻の変更");
     toast(value ? `${fmtHour(value)}に変更しました` : "時間を未定にしました");
-  } catch (err) { showBanner(err, "訪問予定時刻の変更"); renderVisitList(); }
+    return true;
+  } catch (err) { showBanner(err, "訪問予定時刻の変更"); renderVisitList(); return false; }
+}
+// 訪問日だけを変える（予定の地図の簡易編集から）。「戻る」で元に戻せる
+async function saveVisitDate(v, value) {
+  if (!v || !canModify(v) || !value) return false;
+  try {
+    await updateDoc(doc(db, "visits", v.id), { visitDate: value, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+    historyUpdate("visits", v, ["visitDate"], { visitDate: value }, "訪問日の変更");
+    toast(`${dateShortJa(value)}に移しました`);
+    return true;
+  } catch (err) { showBanner(err, "訪問日の変更"); return false; }
 }
 /* 業種が空の訪問先を、Googleマップから読み取って自動入力（空の項目だけ埋める） */
 $("#visitList").addEventListener("click", async (e) => {
@@ -2578,9 +2590,74 @@ function refreshSchedOptions() {
 }
 const industryMatch = (v, f) => !f || (f === NO_PERSON ? !industryOf(v) : industryOf(v) === f);
 
+/* 予定画面で今見ている訪問（日付・担当者・業種・状態の絞り込みどおり。時間の順） */
+function schedVisits() {
+  const day = schedDay();
+  const pF = $("#schedPerson").value, iF = $("#schedIndustry").value, stF = $("#schedStatus").value;
+  return visits.filter((v) => v.visitDate === day && personMatch(v, pF) && industryMatch(v, iF)
+      && (!stF || (stF === "done") === visitStatus(v).done))
+    .sort((a, b) => timeOf(a).localeCompare(timeOf(b)) || caseNum(a) - caseNum(b));
+}
+const schedWho = (pF) => (pF === "__me" ? "自分の" : pF === "" ? "全員の" : pF === NO_PERSON ? "担当者なしの" : `${pF}さんの`);
+/* 報告漏れ：自分の訪問で、訪問日が今日まで（直近14日）・未報告のもの */
+function missingVisits() {
+  const t = today(), from = ymd(new Date(Date.now() - 14 * 864e5));
+  return visits.filter((v) => isMine(v) && v.visitDate && v.visitDate <= t && v.visitDate >= from && !visitStatus(v).done)
+    .sort((a, b) => (a.visitDate || "").localeCompare(b.visitDate || ""));
+}
+
+/* ---------- 地図で見る（予定のお店を番号つきのピンで地図に。並び替え・ルート組み） ---------- */
+const mapsUrlOf = (v) => (v.items || []).find((i) => i.type === "maps" && i.value)?.value || "";
+/* 地図の一覧：今日・明日・日付（選んだ日）・すべて。担当者・業種・状態の絞り込みは予定画面と同じ */
+function schedFilter(v) {
+  const pF = $("#schedPerson")?.value ?? "__me", iF = $("#schedIndustry")?.value || "", stF = $("#schedStatus")?.value || "";
+  return personMatch(v, pF) && industryMatch(v, iF) && (!stF || (stF === "done") === visitStatus(v).done);
+}
+const byTimeCase = (a, b) => timeOf(a).localeCompare(timeOf(b)) || caseNum(a) - caseNum(b);
+const dayVisits = (day) => visits.filter((v) => v.visitDate === day && schedFilter(v)).sort(byTimeCase);
+// すべて：今日から先の予定と、直近2週間で報告がまだの訪問（日付の順）
+function allMapVisits() {
+  const t = today(), from = ymd(new Date(Date.now() - 14 * 864e5));
+  return visits.filter((v) => v.visitDate && schedFilter(v) && (v.visitDate >= t || (v.visitDate >= from && !visitStatus(v).done)))
+    .sort((a, b) => a.visitDate.localeCompare(b.visitDate) || byTimeCase(a, b));
+}
+const mdJa = (s) => dateShortJa(s).replace(/^\d{4}\//, ""); // 12/2（火）
+const dayAfter = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+const visitMapCtx = {
+  initial: () => (schedMode === "0" ? { key: "today" } : schedMode === "1" ? { key: "tomorrow" } : { key: "pick", pickDate: schedDay() }),
+  sets: ({ pickDate } = {}) => {
+    const who = schedWho($("#schedPerson")?.value ?? "__me").replace(/の$/, "");
+    const t = today(), tm = tomorrow(), pd = pickDate || dayAfter(2);
+    return [
+      { key: "today", label: "今日", title: "今日の予定", sub: `${fmtDateJa(t)}・${who}`, list: dayVisits(t) },
+      { key: "tomorrow", label: "明日", title: "明日の予定", sub: `${fmtDateJa(tm)}・${who}`, list: dayVisits(tm) },
+      { key: "pick", label: "日付", title: `${fmtDateJa(pd)}の予定`, sub: who, list: dayVisits(pd), pick: true, date: pd, dateLabel: mdJa(pd) },
+      { key: "all", label: "すべて", title: "すべての予定", sub: `今日から先と報告まだ・${who}`, list: allMapVisits(), showDate: true },
+    ];
+  },
+  h: {
+    esc, shopOf, placeOf, industryOf, personOf, mapsUrlOf,
+    timeText: (v) => { const t = timeOf(v); return t === "99:99" ? "" : fmtHour(t); },
+    addrText: (v) => textOf(v, "address"),
+    addrQuery: (v) => textOf(v, "address") || [shopOf(v), placeOf(v)].filter(Boolean).join(" "),
+    statusHtml: (v) => visitStatus(v).html,
+    isDone: (v) => visitStatus(v).done,
+  },
+  onReport: (v) => reportFromVisit(v),
+  toast: (m) => toast(m),
+  // 簡易編集（自分が登録した訪問・管理者のみ）
+  canEdit: (v) => canModify(v),
+  dateText: (v) => mdJa(v.visitDate) || "日付未定",
+  editTime: (v) => new Promise((res) => {
+    openTimePicker({ value: (v.items || []).find((i) => i.type === "time")?.value || "", title: "訪問予定時刻", onDone: async (val) => res(await saveVisitTime(v, val)) });
+  }),
+  saveDate: (v, val) => saveVisitDate(v, val),
+  onEdit: (v) => { showTab("visits"); beginVisitEdit(v); },
+};
+$("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
+
 function renderToday() {
   if (!currentUser || !$("#todayVisits")) return;
-  const t = today();
   const day = schedDay();
   const dayWord = schedMode === "0" ? "今日" : schedMode === "1" ? "明日" : fmtDateJa(day);
   document.querySelectorAll("#todaySeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.day === schedMode));
@@ -2589,10 +2666,8 @@ function renderToday() {
   const pF = $("#schedPerson").value, iF = $("#schedIndustry").value, stF = $("#schedStatus").value;
   $("#schedClear").classList.toggle("hidden", pF === "__me" && !iF && !stF);
   $("#todayTitle").textContent = schedMode === "pick" ? `${fmtDateJa(day)}の予定` : `${dayWord}の予定（${fmtDateJa(day)}）`;
-  const mine = visits.filter((v) => v.visitDate === day && personMatch(v, pF) && industryMatch(v, iF)
-      && (!stF || (stF === "done") === visitStatus(v).done))
-    .sort((a, b) => timeOf(a).localeCompare(timeOf(b)) || caseNum(a) - caseNum(b));
-  const who = pF === "__me" ? "自分の" : pF === "" ? "全員の" : pF === NO_PERSON ? "担当者なしの" : `${pF}さんの`;
+  const mine = schedVisits();
+  const who = schedWho(pF);
   const route = mapsDirUrl(mine);
   $("#todayVisits").innerHTML = mine.length
     ? `<p class="hint">${who}訪問 ${mine.length}件（報告済み ${mine.filter((v) => visitStatus(v).done).length}件）</p>` +
@@ -2601,12 +2676,11 @@ function renderToday() {
     : `<p class="empty">${esc(dayWord)}の${esc(who)}訪問予定はありません${pF === "__me" && !myName ? "<br><small>右上の三本線メニューの「名前を設定」で自分の名前を固定すると、自分の予定が表示されます</small>" : ""}${pF || iF || stF ? "<br><small>絞り込みを変えると、ほかの予定も見られます</small>" : ""}</p>`;
 
   // 報告漏れ：自分の訪問で、訪問日が今日まで（直近14日）・未報告のもの
-  const from = ymd(new Date(Date.now() - 14 * 864e5));
-  const missing = visits.filter((v) => isMine(v) && v.visitDate && v.visitDate <= t && v.visitDate >= from && !visitStatus(v).done)
-    .sort((a, b) => (a.visitDate || "").localeCompare(b.visitDate || ""));
+  const missing = missingVisits();
   $("#todayMissing").innerHTML = missing.length
     ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("")
     : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>`;
+  refreshVisitMap();
 }
 /* ---------- 同じ店舗の重複チェック ---------- */
 /* リンクの比べ方：共有用の付け足し（?g_st= など）や末尾の / の違いは同じリンクとみなす */

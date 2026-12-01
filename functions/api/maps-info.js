@@ -52,6 +52,13 @@ async function handle(req) {
       if (geocoded) notes.push("リンクに座標がなかったので、店名・住所から場所を探しました（違うときは手で直してください）");
     }
 
+    // ?pos=1：位置（座標）だけを返す（予定の地図でピンを立てるため。住所・店のデータは調べない）
+    if (new URL(req.url).searchParams.get("pos")) {
+      const ok = out.lat != null && out.lng != null;
+      if (hits.length) headers["X-Cache"] = hits.join(",");
+      return new Response(JSON.stringify({ ok, lat: out.lat, lng: out.lng, approx: geocoded, error: ok ? "" : "このリンクから場所を読み取れませんでした" }), { status: 200, headers });
+    }
+
     let rev = null;
     let shop = null;
     let shopTags = null;
