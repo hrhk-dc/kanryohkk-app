@@ -1,15 +1,15 @@
 // 予定の地図（「地図で見る」）
 // 予定画面で選んでいる訪問（または報告がまだの訪問）を、番号つきのピンで地図に並べる。
 // 地図は Leaflet＋OpenStreetMap（無料。Google の有料APIは使わない）。
-// 並び替え：予定の順 ／ 近い順（現在地から） ／ ルートで組む（移動が短くなる順。端末の中で計算）。
+// 並び替え：予定の順 ／ ルート順（移動が短くなる順。端末の中で計算）。
 // 店の位置：Googleマップの長いリンク → そのまま座標を読む。短縮リンク → /api/maps-info?pos=1 で長いリンクにして読む。
 //           リンクが無い店 → 住所から探す（/api/ml-geocode）。一度わかった位置は、この端末に覚えておく。
-import { distM, pathLen, nearOrder, routeOrder, fmtDist, coordsFromMapsUrl, navUrl } from "./visit-route.js";
+import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl } from "./visit-route.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const POS_KEY = "dc-visit-pos-v1";
-const SORTS = [["plan", "予定の順"], ["near", "近い順"], ["route", "ルートで組む"]];
+const SORTS = [["plan", "予定の順"], ["route", "ルート順"]];
 const IC = {
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   locate: '<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/>',
@@ -195,8 +195,7 @@ function ordered() {
   const located = S.rows.filter((r) => r.pos);
   const pts = located.map((r) => r.pos);
   let idx = located.map((_, i) => i);
-  if (S.sort === "near" && S.me) idx = nearOrder(pts, S.me);
-  else if (S.sort === "route" && located.length > 1) idx = routeOrder(pts, S.me);
+  if (S.sort === "route" && located.length > 1) idx = routeOrder(pts, S.me);
   return idx.map((i) => located[i]);
 }
 
@@ -204,7 +203,6 @@ function noteText(list) {
   const h = S.ctx.h;
   const parts = [];
   if (S.sort === "plan") parts.push("予定の時間の順に番号を付けています。");
-  if (S.sort === "near") parts.push(S.me ? "現在地から近い順です（直線距離）。" : "現在地が分からないため、予定の順のままです。右の丸いボタンで現在地を使えます。");
   if (S.sort === "route") {
     const total = pathLen(list.map((r) => r.pos), list.map((_, i) => i), S.me);
     parts.push(S.me
@@ -220,7 +218,6 @@ const pinHtml = (n, r) => `<span class="vm-pin${String(n).length > 1 ? " two" : 
 
 function legText(list, i) {
   const r = list[i];
-  if (S.sort === "near" && S.me) return `現在地から ${fmtDist(distM(S.me, r.pos))}`;
   if (S.sort === "route") {
     const prev = i === 0 ? S.me : list[i - 1].pos;
     return prev ? `${i === 0 ? "現在地から" : "前から"} ${fmtDist(distM(prev, r.pos))}` : "出発";
@@ -338,7 +335,7 @@ function renderPins(list) {
   const L = window.L;
   if (!S.map || !L) return;
   S.layer.clearLayers();
-  if (S.sort !== "near" && list.length > 1) {
+  if (list.length > 1) {
     const pts = (S.sort === "route" && S.me ? [S.me] : []).concat(list.map((r) => r.pos)).map((p) => [p.lat, p.lng]);
     L.polyline(pts, { color: "#00e5ff", weight: 4, opacity: .85, dashArray: "2 8", lineCap: "round", interactive: false }).addTo(S.layer);
   }
@@ -414,7 +411,7 @@ function onClick(e) {
 async function setSort(k) {
   S.sort = k;
   S.notice = "";
-  if ((k === "near" || k === "route") && !S.me) {
+  if (k === "route" && !S.me) {
     render();
     const ok = await locate(false);
     if (!ok) S.notice = "現在地を使えませんでした（位置情報の許可を確認してください）。";

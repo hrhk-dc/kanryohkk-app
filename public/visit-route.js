@@ -63,7 +63,7 @@ function twoOpt(pts, order, start) {
 }
 
 /**
- * ルートで組む：回る順番を、合計の移動が短くなるように決める（戻ってこない片道）。
+ * ルート順：回る順番を、合計の移動が短くなるように決める（戻ってこない片道）。
  * 出発点（現在地）があれば、そこから始める。無ければ、どの店から始めると一番短いかも選ぶ。
  * @param {{lat:number,lng:number}[]} pts 店の位置
  * @param {{lat:number,lng:number}|null} start 出発点
