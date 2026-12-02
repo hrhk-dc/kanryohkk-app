@@ -8,6 +8,7 @@ import { expandMapsUrl, isMapsUrl } from "../../lib/maps-url.js";
 import { parseMapsUrl, pickShop, industryOfLookup, splitNameAndAddress, splitAddress, composeAddress, resolveName } from "../../lib/maps-lookup.js";
 import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
+import { osmLevel } from "../../lib/jp-geocode.js";
 
 async function handle(req) {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -38,6 +39,7 @@ async function handle(req) {
     //    探す順（3回まで）：「店名 住所」→ 住所だけ（店は座標の近くから、店名で探す。店名は OpenStreetMap に無いことが多いので、住所が一番確か）
     //    → 番地を除いた住所（町名まで。番地までは見つからないことが多い）→ 店名だけ → 最初の2語。見つけた場所は目安なので、その旨を知らせる
     let geocoded = false;
+    let geoLevel = ""; // 店名・住所から探したときの細かさ（addr / town / city）
     if (out.lat == null && (parts.name || parts.address)) {
       const words = parts.name.split(/\s+/).filter(Boolean);
       const addrArea = parts.address.replace(/[0-9０-９].*$/, ""); // 最初の数字から後ろ（番地）を除く
@@ -46,7 +48,12 @@ async function handle(req) {
         try {
           if (!geocoded && tries.indexOf(q) > 0) await pause(1100); // Nominatim は1秒に1回まで
           const g = await cachedSearch({ cache, key: `https://cache.local/nominatim-q/v1?q=${encodeURIComponent(q)}`, run: () => geocodeOsm(q) }, hits);
-          if (g.data && Number.isFinite(g.data.lat)) { out.lat = g.data.lat; out.lng = g.data.lng; geocoded = true; break; }
+          if (g.data && Number.isFinite(g.data.lat)) {
+            out.lat = g.data.lat; out.lng = g.data.lng; geocoded = true;
+            geoLevel = osmLevel(g.data.kind);
+            if (q === addrArea && geoLevel === "addr") geoLevel = "town";
+            break;
+          }
         } catch { /* 次の試し方へ */ }
       }
       if (geocoded) notes.push("リンクに座標がなかったので、店名・住所から場所を探しました（違うときは手で直してください）");
@@ -56,7 +63,7 @@ async function handle(req) {
     if (new URL(req.url).searchParams.get("pos")) {
       const ok = out.lat != null && out.lng != null;
       if (hits.length) headers["X-Cache"] = hits.join(",");
-      return new Response(JSON.stringify({ ok, lat: out.lat, lng: out.lng, approx: geocoded, error: ok ? "" : "このリンクから場所を読み取れませんでした" }), { status: 200, headers });
+      return new Response(JSON.stringify({ ok, lat: out.lat, lng: out.lng, approx: geocoded, level: geocoded ? geoLevel : "addr", error: ok ? "" : "このリンクから場所を読み取れませんでした" }), { status: 200, headers });
     }
 
     let rev = null;

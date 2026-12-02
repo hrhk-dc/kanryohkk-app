@@ -5,6 +5,7 @@
 import { geocodeOsm, reverseLabelOsm } from "../../lib/nominatim.js";
 import { hitLimit, clientIp, tooMany } from "../../lib/rate-limit.js";
 import { cachedSearch } from "../../lib/search-cache.js";
+import { geocodeJpAddress, withArea, osmLevel } from "../../lib/jp-geocode.js";
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -34,13 +35,36 @@ export async function onRequestPost({ request }) {
     }
   }
 
+  // 予定の地図のピン：登録された住所 → 座標と細かさ（level：addr＝番地まで / town＝町名まで / city＝市まで）
+  //  国土地理院の住所検索 → 見つからなければ OpenStreetMap（Nominatim）で丁目・町名まで。どちらも無料
+  if (body?.addr) {
+    const addr = String(body.addr).slice(0, 200), area = String(body.area || "").slice(0, 60);
+    const q = withArea(addr, area);
+    if (!q) return json({ ok: false, error: "住所が正しくありません" }, 400);
+    let lastMiss = false;
+    const cached = async (k, run) => {
+      const hits = [];
+      const r = await cachedSearch({ cache, key: keyOf("jp", [k]), run }, hits);
+      lastMiss = hits[0] === "MISS" && k.startsWith("osm:");
+      return r.data;
+    };
+    const pause = (ms) => (lastMiss ? new Promise((res) => setTimeout(res, ms)) : Promise.resolve());
+    try {
+      const { data: hit } = await cachedSearch({ cache, key: keyOf("addr-v1", [q]), run: () => geocodeJpAddress(q, { cached, pause }) });
+      if (!hit) return json({ ok: false, level: "", error: "住所から場所が見つかりませんでした" }, 404);
+      return json({ ok: true, lat: hit.lat, lng: hit.lng, level: hit.level, label: hit.label, src: hit.src });
+    } catch (e) {
+      return json({ ok: false, error: "場所の検索に失敗しました。時間をおいてもう一度お試しください" }, 502);
+    }
+  }
+
   const q = String(body?.q || "").trim().slice(0, 200);
   if (!q) return json({ ok: false, error: "住所か町名を入力してください" }, 400);
 
   try {
     const { data: hit } = await cachedSearch({ cache, key: keyOf("search", [q]), run: () => geocodeOsm(q) });
     if (!hit) return json({ ok: false, error: "場所が見つかりませんでした" }, 404);
-    return json({ ok: true, ...hit });
+    return json({ ok: true, ...hit, level: osmLevel(hit.kind) });
   } catch (e) {
     return json({ ok: false, error: "場所の検索に失敗しました。時間をおいてもう一度お試しください" }, 502);
   }
