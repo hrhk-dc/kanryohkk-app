@@ -1944,6 +1944,7 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
   background: rgba(255, 200, 61, .06); box-shadow: inset 0 0 0 1px rgba(255, 200, 61, .28);
 }
 .vm-miss li .vm-why { color: #ffd56b; white-space: normal; line-height: 1.5; }
+.vm-miss li .vm-why-detail { display: block; color: var(--sub); white-space: normal; line-height: 1.5; font-size: 11px; margin-top: 2px; }
 .vm-miss li .btn { flex: none; }
 .vm-no.q { background: transparent; color: #ffd56b; box-shadow: inset 0 0 0 2px rgba(255, 200, 61, .7); border: 0; }
 .vm-miss-chip {

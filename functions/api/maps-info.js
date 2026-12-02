@@ -13,7 +13,8 @@ import { expandMapsUrl, isMapsUrl } from "../../lib/maps-url.js";
 import { quickInfo, parseMapsUrl, pickShop, industryOfLookup, splitNameAndAddress, splitAddress, composeAddress, resolveName } from "../../lib/maps-lookup.js";
 import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
-import { osmLevel } from "../../lib/jp-geocode.js";
+import { osmLevel, levelRank } from "../../lib/jp-geocode.js";
+import { geocodeJpAddress as gsiGeocode } from "../../public/jp-geocode.js";
 import { hoursFromWebsite } from "../../lib/shop-hours.js";
 import { withAddrLines, nearestAddress, detailAddress, gsiReverseTown, hasNumber } from "../../lib/house-number.js";
 
@@ -72,6 +73,21 @@ async function handle(req) {
     //    → 番地を除いた住所（町名まで。番地までは見つからないことが多い）→ 店名だけ → 最初の2語。見つけた場所は目安なので、その旨を知らせる
     let geocoded = false;
     let geoLevel = ""; // 店名・住所から探したときの細かさ（addr / town / city）
+    // 1-a) リンクに住所が書いてあれば、まず国土地理院の住所検索で番地・町名まで探す。
+    //      Nominatim は日本の住所をつなげて書くと見つけにくく、市の真ん中になりがちなため
+    if (out.lat == null && parts.address) {
+      try {
+        const g = await cachedSearch({ cache, key: `https://cache.local/jp-addr/v1?q=${encodeURIComponent(parts.address)}`, run: async () => {
+          const h = await gsiGeocode(parts.address, { fetchImpl: timedFetch(GSI_MS), gsiHeaders: { "User-Agent": "dc-report/1.0 (kanryohkk-app)" } }); // 国土地理院だけ（Nominatim はこのあと）
+          if (!h) throw new Error("not found"); // 見つからなかったことは覚えない
+          return h;
+        } }, hits);
+        if (g.data && levelRank(g.data.level) >= 2) {
+          out.lat = g.data.lat; out.lng = g.data.lng; geocoded = true; geoLevel = g.data.level;
+          notes.push("リンクに座標がなかったので、リンクの住所から場所を探しました（違うときは手で直してください）");
+        }
+      } catch { /* 次の探し方へ */ }
+    }
     if (out.lat == null && (parts.name || parts.address)) {
       const words = parts.name.split(/\s+/).filter(Boolean);
       const addrArea = parts.address.replace(/[0-9０-９].*$/, ""); // 最初の数字から後ろ（番地）を除く
@@ -95,7 +111,8 @@ async function handle(req) {
     if (new URL(req.url).searchParams.get("pos")) {
       const ok = out.lat != null && out.lng != null;
       if (hits.length) headers["X-Cache"] = hits.join(",");
-      return new Response(JSON.stringify({ ok, lat: out.lat, lng: out.lng, approx: geocoded, level: geocoded ? geoLevel : "addr", error: ok ? "" : "このリンクから場所を読み取れませんでした" }), { status: 200, headers });
+      // addr：リンクに書かれていた住所（地図の側で、端末から国土地理院に聞き直すため）
+      return new Response(JSON.stringify({ ok, lat: out.lat, lng: out.lng, approx: geocoded, level: geocoded ? geoLevel : "addr", addr: parts.address || "", error: ok ? "" : "このリンクから場所を読み取れませんでした" }), { status: 200, headers });
     }
 
     let rev = null;
