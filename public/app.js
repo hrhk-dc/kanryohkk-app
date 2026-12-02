@@ -778,13 +778,14 @@ document.addEventListener("change", async (e) => {
 /* ---------- タブ ---------- */
 /* 予定などの「報告する」から開いた報告は、保存したら元の画面（予定など）に戻す。報告一覧には飛ばない */
 let reportReturnTab = null;
-const TAB_NAMES = ["today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs"];
+const TAB_NAMES = ["home", "today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs"];
 const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
 function showTab(name) {
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll("[data-menu-tab]").forEach((b) => b.classList.toggle("current", b.dataset.menuTab === name));
   TAB_NAMES.forEach((n) => $(`#tab-${n}`)?.classList.toggle("hidden", n !== name));
+  if (name === "home") renderHome();
   if (name === "today") renderToday();
   if (name === "later") renderLater();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
@@ -3027,6 +3028,21 @@ const visitMapCtx = {
 };
 $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
 
+function renderHome() {
+  if (!currentUser || !$("#homeStats")) return;
+  const t = today();
+  const wd = "日月火水木金土"[new Date(`${t}T00:00:00`).getDay()];
+  $("#homeDate").textContent = `${fmtDateJa(t)}（${wd}）`;
+  const todays = visits.filter((v) => v.visitDate === t);
+  const done = todays.filter((v) => visitStatus(v).done).length;
+  const missing = missingVisits();
+  const myReportsToday = reports.filter((r) => statsDay(r) === t).length;
+  $("#homeStats").innerHTML = `<p class="hint">今日の訪問 ${todays.length}件（報告済み ${done}件）／ 今日の報告 ${myReportsToday}件 ／ 報告漏れ ${missing.length}件</p>`;
+  $("#homeMissing").innerHTML = missing.length
+    ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("")
+    : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>`;
+}
+
 function renderToday() {
   if (!currentUser || !$("#todayVisits")) return;
   const day = schedDay();
@@ -3500,6 +3516,7 @@ $("#copyClaudeBatch").addEventListener("click", () => {
 
 /* ---------- まとめて再描画 ---------- */
 function renderAllExtras() {
+  if (!$("#tab-home").classList.contains("hidden")) renderHome();
   if (!$("#tab-today").classList.contains("hidden")) renderToday();
   if (!$("#tab-later").classList.contains("hidden")) renderLater();
   if (!$("#tab-stats").classList.contains("hidden")) renderStats();
@@ -3694,7 +3711,7 @@ window.dcSwitchApp = async function (mode) {
 /* 下のタブの棒は、完了報告とマップリストで同じもの（#mainNav）。
    マップリストのときは棒を body に出し、完了報告の6つは隠して、マップリストの4つを出す */
 let mlTabName = "search"; // マップリストで選ばれている画面
-let dcTabName = "today";  // 完了報告で選ばれているタブ（戻ったときに使う）
+let dcTabName = "home";  // 完了報告で選ばれているタブ（戻ったときに使う）
 function setTabsMode(mode) {
   const nav = document.getElementById("mainNav");
   if (!nav) return;
