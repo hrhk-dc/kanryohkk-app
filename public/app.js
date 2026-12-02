@@ -1307,6 +1307,7 @@ $("#reportForm").addEventListener("submit", async (e) => {
       // 次回アクションは入力しなくなった。過去の報告に残っている次回アクションの値は、ここでは書き換えない
       await updateDoc(doc(db, "reports", editingId), {
         items: c.items,
+        ...naKeepFields(prevR),
         updatedAt: serverTimestamp(),
         updatedBy: currentUser.email
       });
@@ -1316,6 +1317,7 @@ $("#reportForm").addEventListener("submit", async (e) => {
       targets.forEach((c) => {
         batch.set(doc(collection(db, "reports")), {
           items: c.items,
+          nextActionItems: naKeepFields({}).nextActionItems,
           authorUid: currentUser.uid,
           authorEmail: currentUser.email,
           createdAt: serverTimestamp(),
@@ -1344,6 +1346,15 @@ function naItemsOf(r) {
     { id: "date", label: "予定日", type: "date", value: na.date || "" },
     { id: "mapsUrl", label: "GoogleマップのURL", type: "maps", value: na.mapsUrl || "" }
   ];
+}
+
+/* Firestore のルールは、完了報告に「次回アクション（nextActionItems）が1件以上ある」ことを求めている。
+   入力欄はなくなったので、保存・更新・ゴミ箱の出し入れでは空の欄（以前の形式の値があればそれ）を付けて、ルールに通るようにする */
+function naKeepFields(r) {
+  r = r || {};
+  if (Array.isArray(r.nextActionItems) && r.nextActionItems.length) return {};
+  const items = Array.isArray(r.nextActionItems) ? naItemsOf({}) : naItemsOf(r);
+  return { nextActionItems: clone(items) };
 }
 
 const toValues = (items) => Object.fromEntries((items || []).map((i) => [i.id, i.value]));
@@ -2519,10 +2530,12 @@ function trashLeftText(x) {
   return `あと${Math.max(1, Math.ceil(left / 3600000))}時間で完全に削除されます`;
 }
 async function moveToTrash(col, x) {
-  await updateDoc(doc(db, col, x.id), { trashedAt: serverTimestamp(), trashedBy: currentUser.email });
+  const keep = col === "reports" ? naKeepFields(x) : {};
+  await updateDoc(doc(db, col, x.id), { ...keep, trashedAt: serverTimestamp(), trashedBy: currentUser.email });
 }
 async function restoreFromTrash(col, x) {
-  await updateDoc(doc(db, col, x.id), { trashedAt: deleteField(), trashedBy: deleteField() });
+  const keep = col === "reports" ? naKeepFields(x) : {};
+  await updateDoc(doc(db, col, x.id), { ...keep, trashedAt: deleteField(), trashedBy: deleteField() });
 }
 // 7日経ったものを完全に削除する（自分で消せるものだけ。消せないものは、本人か管理者が開いたときに消える）
 function purgeExpiredTrash() {
