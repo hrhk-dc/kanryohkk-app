@@ -444,7 +444,6 @@ function renderCard(list, no) {
   const addr = h.addrText(v);
   const dist = S.me && r.pos ? `現在地から ${fmtDist(distM(S.me, r.pos))}` : "";
   const url = h.mapsUrlOf(v);
-  const dir = r.pos ? navUrl([r.pos]) : "";
   box.innerHTML = `<div class="vm-card-in">
       ${n ? `<span class="vm-no big${String(n).length > 1 ? " two" : ""}">${n}</span>` : ""}
       <div class="vm-card-main">
@@ -452,7 +451,6 @@ function renderCard(list, no) {
         <div class="vm-card-name">${h.esc(h.shopOf(v) || "（店舗名なし）")}</div>
         <div class="vm-card-sub">${[h.placeOf(v), h.industryOf(v), h.personOf(v)].filter(Boolean).map(h.esc).join(" · ")}</div>
         ${addr || dist ? `<div class="vm-card-sub">${[addr, dist].filter(Boolean).map(h.esc).join(" · ")}</div>` : ""}
-        ${r.pos?.approx ? `<div class="vm-card-sub vm-approx">番地までは分からず、ピンは町名・丁目あたりの目安です</div>` : ""}
         ${!r.pos && !r.busy ? `<div class="vm-card-sub vm-approx">位置が不明：${h.esc(WHY[r.why] || WHY.notfound)}</div>` : ""}
         ${h.memoHtml ? h.memoHtml(v) : ""}
       </div>
@@ -461,7 +459,6 @@ function renderCard(list, no) {
     ${editRow(v)}
     <div class="btn-row vm-card-btns">
       ${r.done ? "" : `<button type="button" class="btn small primary" data-vm-report="${h.esc(v.id)}">報告する</button>`}
-      ${dir ? `<a class="btn small pill-plate" href="${h.esc(dir)}" target="_blank" rel="noopener">${ic("nav")}ここへナビ</a>` : ""}
       ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
     </div>`;
 }
