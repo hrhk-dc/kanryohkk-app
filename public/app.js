@@ -1510,7 +1510,10 @@ function renderList() {
     ].filter(Boolean);
     const shown = ["caseNo", "caseName", "result", "visitTo", "personName", "wealth", "explainTime"];
     const explainItem = explainItemOf(r.items);
-    const rest = (r.items || []).filter((i) => !shown.includes(i.id) && i !== explainItem);
+    // 備考（メモ）は詳細を開かなくてもカードに出す（空なら出さない）
+    const memoItem = (r.items || []).find((i) => (i.id === "memo" || /備考|メモ/.test(i.label || "")) && !/必要性/.test(i.label || "") && String(i.value || "").trim());
+    const memoBox = memoItem ? `<div class="card-memo" data-memo-toggle title="タップで全文">${ic("info")}<span>${esc(String(memoItem.value).trim())}</span></div>` : "";
+    const rest = (r.items || []).filter((i) => !shown.includes(i.id) && i !== explainItem && i !== memoItem);
     // 店舗名の隣に業種（訪問リストの案件番号からたどる）
     const industry = (() => { const v = visitOfReport(r); return v ? industryOf(v) : ""; })();
 
@@ -1536,6 +1539,7 @@ function renderList() {
         ${placeRow.length ? `<p class="report-meta-row place-row">${placeRow.join("")}</p>` : ""}
         ${numRow.length ? `<p class="report-meta-row num-row">${numRow.map((s) => `<span class="meta-item">${s}</span>`).join("")}</p>` : ""}
       </div>` : ""}
+      ${memoBox}
       ${demoHtml}
       ${details ? `<details class="report-details"><summary>詳細を表示</summary>${details}</details>` : ""}
       <div class="report-foot">
