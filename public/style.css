@@ -2098,3 +2098,25 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .doc-item:active { transform: scale(.98); }
 .doc-name { font-size: 14px; font-weight: 600; }
 .doc-type { flex: none; font-size: 11px; color: var(--sub); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+
+/* ---------- 資料（おしゃれ版） ---------- */
+.mat-card { padding: 20px 16px; }
+.mat-head { margin-bottom: 14px; }
+.mat-title { margin: 0 0 4px; font-size: 24px; font-weight: 800; letter-spacing: .04em; background: linear-gradient(92deg, #22d3ee, #818cf8 55%, #e879f9); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.doc-list { gap: 12px; }
+.doc-item { position: relative; padding: 13px 14px; border-radius: 18px; border: 1px solid rgba(148,163,255,.18); background: linear-gradient(135deg, rgba(34,211,238,.07), rgba(232,121,249,.05) 60%, rgba(255,255,255,.02)); box-shadow: 0 8px 20px rgba(0,0,0,.25); transition: transform .15s ease; overflow: hidden; }
+.doc-item::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--doc-grad, linear-gradient(180deg,#22d3ee,#818cf8)); opacity: .9; }
+.doc-ic { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--doc-grad, linear-gradient(135deg,#22d3ee,#818cf8)); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+.doc-ic svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.doc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.doc-name { font-size: 14.5px; font-weight: 700; line-height: 1.35; }
+.doc-sub { font-size: 11px; color: var(--sub); letter-spacing: .06em; }
+.doc-type { display: none; }
+.doc-arrow { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--sub); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.doc-item.g1 { --doc-grad: linear-gradient(135deg,#22d3ee,#38bdf8); }
+.doc-item.g2 { --doc-grad: linear-gradient(135deg,#38bdf8,#818cf8); }
+.doc-item.g3 { --doc-grad: linear-gradient(135deg,#818cf8,#a78bfa); }
+.doc-item.g4 { --doc-grad: linear-gradient(135deg,#a78bfa,#e879f9); }
+.doc-item.g5 { --doc-grad: linear-gradient(135deg,#22d3ee,#818cf8); }
+.doc-item.g6 { --doc-grad: linear-gradient(135deg,#818cf8,#e879f9); }
+.doc-item.g7 { --doc-grad: linear-gradient(135deg,#38bdf8,#e879f9); }
