@@ -2091,3 +2091,10 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .home-tile svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .home-tile:active { transform: scale(.97); }
 .home-tile.primary { background: var(--aurora-soft); border-color: rgba(255, 255, 255, .18); }
+
+/* ---------- 資料 ---------- */
+.doc-list { display: flex; flex-direction: column; gap: 10px; }
+.doc-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--tile); color: var(--text); text-decoration: none; }
+.doc-item:active { transform: scale(.98); }
+.doc-name { font-size: 14px; font-weight: 600; }
+.doc-type { flex: none; font-size: 11px; color: var(--sub); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }

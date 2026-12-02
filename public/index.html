@@ -56,6 +56,7 @@
       <button class="menu-item menu-go-btn" type="button" data-app-go="dc"><span>完了報告へ</span></button>
       <button class="menu-item" type="button" data-menu-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h8L19 7.5V20a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 20V5A1.5 1.5 0 016.5 3.5z"/><path d="M14.5 3.5v4.5H19M8.5 12h7M8.5 15.5h7"/></svg><span>請求書メーカー</span></button>
       <button class="menu-item" type="button" data-menu-tab="form"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><span>完了報告</span></button>
+      <button class="menu-item" type="button" data-menu-tab="materials"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5A1.5 1.5 0 016 4h4v15.5H6A1.5 1.5 0 004.5 21z"/><path d="M19.5 5.5A1.5 1.5 0 0018 4h-4v15.5h4a1.5 1.5 0 011.5 1.5z" transform="translate(-1.5 0)"/></svg><span>資料</span></button>
     </div>
     <div class="menu-sep" role="separator"></div>
     <!-- 集計・管理（管理者だけ。完了報告のときだけ出す。下のタブからこちらへ移した） -->
@@ -550,6 +551,21 @@
         <p class="hint">請求書と領収書をその場で書き込んで作れます。金額を入れると税抜・消費税は自動で入ります。</p>
         <iframe id="docsFrame" title="請求書・領収書メーカー" style="width:100%;height:75vh;border:none;border-radius:12px;background:#fff" loading="lazy"></iframe>
         <div class="btn-row"><a class="btn small" href="https://dc-docs-hrhk.hrhk.workers.dev/" target="_blank" rel="noopener">大きな画面で開く</a></div>
+      </div>
+    </div>
+    <div id="tab-materials" class="tab-panel hidden">
+      <div class="card">
+        <h2>資料</h2>
+        <p class="hint">営業で使う資料の一覧です。タップするとGoogleドライブで開きます（ドライブの権限があるアカウントで開いてください）。</p>
+        <div class="doc-list">
+        <a class="doc-item" href="https://drive.google.com/file/d/1t79Ys1FuXe_qRZyz93PMsK_pU79M5yPD/view" target="_blank" rel="noopener"><span class="doc-name">オプション単価表</span><span class="doc-type">PDF</span></a>
+        <a class="doc-item" href="https://drive.google.com/file/d/1PW-JZHr_hLB2P9BcGqO2305gT6367pZu/view" target="_blank" rel="noopener"><span class="doc-name">チラシパンフレット料金表</span><span class="doc-type">画像</span></a>
+        <a class="doc-item" href="https://docs.google.com/document/d/1SUW2rJSemqbONNuBA6CjrsbyqhkCx35MzNHzRIlo7fc/preview" target="_blank" rel="noopener"><span class="doc-name">制作ヒアリングシート</span><span class="doc-type">ドキュメント</span></a>
+        <a class="doc-item" href="https://sites.google.com/u/1/d/1TBkK8ZdBJRMlYLZs7GezgtdopWH518BB/edit" target="_blank" rel="noopener"><span class="doc-name">MISERU＋のホームページ</span><span class="doc-type">Googleサイト</span></a>
+        <a class="doc-item" href="https://docs.google.com/document/d/1V_3kDgQaT9KnTo4Erk423jmYIGeK51svABPEvEX6KGw/preview" target="_blank" rel="noopener"><span class="doc-name">料金早見表</span><span class="doc-type">ドキュメント</span></a>
+        <a class="doc-item" href="https://docs.google.com/document/d/1anZYlr__S4bs4MwGtrOmlAxEivQ_2lSOiLZqCQ1Bivs/preview" target="_blank" rel="noopener"><span class="doc-name">簡易的営業トーク</span><span class="doc-type">ドキュメント</span></a>
+        <a class="doc-item" href="https://drive.google.com/file/d/1xhL2EfgWop6gLELzcML5P1jusFOl-zmb/view" target="_blank" rel="noopener"><span class="doc-name">パンフレット（PC縦スクロール版）</span><span class="doc-type">PDF</span></a>
+        </div>
       </div>
     </div>
   </section>

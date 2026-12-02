@@ -778,7 +778,7 @@ document.addEventListener("change", async (e) => {
 /* ---------- タブ ---------- */
 /* 予定などの「報告する」から開いた報告は、保存したら元の画面（予定など）に戻す。報告一覧には飛ばない */
 let reportReturnTab = null;
-const TAB_NAMES = ["home", "today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs"];
+const TAB_NAMES = ["home", "today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs", "materials"];
 const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
 function showTab(name) {
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
