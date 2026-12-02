@@ -90,11 +90,13 @@ const rank = (p) => (p ? RANK[p.level] || 0 : 0);
 const asPos = (j, level) => ({ lat: j.lat, lng: j.lng, level, approx: level !== "addr" });
 
 // 通信の失敗は例外（見つからなかったことにしない）。見つからなければ null
+// → { pos, addr }。addr：リンクに書かれていた住所（Googleの検索の形のリンクは、番地まで入っていることが多い）
 async function lookupLink(url) {
   const r = await fetch(`/api/maps-info?pos=1&url=${encodeURIComponent(url)}`);
   const j = await r.json();
-  if (!j || !j.ok || !okPos(j)) return null;
-  return asPos(j, j.level || (j.approx ? "town" : "addr"));
+  const addr = String(j?.addr || "").trim();
+  if (!j || !j.ok || !okPos(j)) return { pos: null, addr };
+  return { pos: asPos(j, j.level || (j.approx ? "town" : "addr")), addr };
 }
 async function postGeocode(body) {
   const r = await fetch("/api/ml-geocode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -139,7 +141,7 @@ function knownPos(v, h) {
   const hit = key ? readCache()[key] : null;
   return okPos(hit) && RANK[hit.level] >= 2 ? hit : null;
 }
-const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || "";
+const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || null;
 
 /**
  * 位置を調べる → { pos } か { why }
@@ -148,19 +150,38 @@ const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || "";
 function findPos(v, h) {
   const key = posKey(v, h);
   if (!key) return Promise.resolve({ why: "noaddr" });
-  if (missMemo.has(key)) return Promise.resolve({ why: missMemo.get(key) });
+  if (missMemo.has(key)) return Promise.resolve(missMemo.get(key));
   if (pending.has(key)) return pending.get(key);
   const url = h.mapsUrlOf(v), addr = h.addrText(v).trim(), q = h.addrQuery(v);
   const p = (async () => {
     let best = null, failed = false;
+    const steps = []; // 調べた結果（位置が不明のとき、一覧に短く出す）
     const take = (c) => { if (c && rank(c) > rank(best)) best = c; };
-    if (url) { try { take(await linkQ(() => lookupLink(url))); } catch { failed = true; } }
-    if (rank(best) < 3 && addr) { try { take(await geoQ(() => lookupAddr(addr, h.placeOf(v)))); } catch { failed = true; } }
-    if (!best && !addr && !url && q) { try { take(await geoQ(() => lookupText(q))); } catch { failed = true; } }
+    const note = (k, c, err) => steps.push(`${k}：${err ? "通信の失敗" : !c ? "見つからない" : c.level === "addr" ? "番地まで" : c.level === "town" ? "町名まで" : "市町村まで"}`);
+    // 1) リンク（座標が書いてあれば、それで決まり）
+    let linkAddr = "";
+    if (url) {
+      try { const r = await linkQ(() => lookupLink(url)); take(r.pos); linkAddr = r.addr; note("リンク", r.pos); }
+      catch { failed = true; note("リンク", null, true); }
+    }
+    // 2) 住所の欄 → リンクに書かれていた住所 の順に、国土地理院（端末から）・サーバーで番地まで探す
+    const addrs = [...new Set([addr, linkAddr].filter(Boolean))];
+    for (const a of addrs) {
+      if (rank(best) >= 3) break;
+      const k = a === addr ? "住所" : "リンクの住所";
+      try { const c = await geoQ(() => lookupAddr(a, h.placeOf(v))); take(c); note(k, c); }
+      catch { failed = true; note(k, null, true); }
+    }
+    // 3) 住所が無いときは、店名＋地域で探す
+    if (rank(best) < 2 && !addrs.length && q) {
+      try { const c = await geoQ(() => lookupText(q)); take(c); note("店名", c); }
+      catch { failed = true; note("店名", null, true); }
+    }
     if (rank(best) >= 2) { saveCache(key, best); return { pos: best }; }
-    const why = !addr && !url ? "noaddr" : best ? "rough" : failed ? "error" : "notfound";
-    if (why !== "error") missMemo.set(key, why);
-    return { why };
+    const why = !addr && !url && !q ? "noaddr" : best ? "rough" : failed ? "error" : "notfound";
+    const res = { why, detail: steps.join("・") };
+    if (why !== "error") missMemo.set(key, res);
+    return res;
   })();
   pending.set(key, p);
   p.finally(() => setTimeout(() => pending.delete(key), 0));
@@ -322,7 +343,8 @@ function render() {
       const can = S.ctx.onEdit && S.ctx.canEdit && S.ctx.canEdit(v);
       return `<li data-vm-pick="${h.esc(v.id)}"><span class="vm-no q">?</span><div class="vm-li-main"><b>${h.esc(h.shopOf(v) || "（店舗名なし）")}</b>
         <small>${[t, h.addrText(v) || h.placeOf(v)].filter(Boolean).map(h.esc).join(" · ")}</small>
-        <small class="vm-why">${h.esc(WHY[r.why] || WHY.notfound)}</small></div>
+        <small class="vm-why">${h.esc(WHY[r.why] || WHY.notfound)}</small>
+        ${r.detail ? `<small class="vm-why-detail">調べた結果：${h.esc(r.detail)}</small>` : ""}</div>
         ${can && r.why !== "error" ? `<button type="button" class="btn small ghost" data-vm-edit="${h.esc(v.id)}">住所を直す</button>` : ""}</li>`;
     }).join("")}</ul>`
     : "";
@@ -578,7 +600,8 @@ function loadRows() {
     const prev = old.get(v.id);
     const same = prev && h.mapsUrlOf(prev.v) === h.mapsUrlOf(v) && h.addrQuery(prev.v) === h.addrQuery(v);
     const pos = same ? prev.pos : knownPos(v, h);
-    return { v, done: h.isDone(v), pos, why: pos ? "" : same ? prev.why : knownMiss(v, h), busy: false };
+    const miss = pos ? null : same ? { why: prev.why, detail: prev.detail } : knownMiss(v, h);
+    return { v, done: h.isDone(v), pos, why: miss?.why || "", detail: miss?.detail || "", busy: false };
   });
   if (S.sel && !S.rows.some((r) => r.v.id === S.sel)) S.sel = null;
   const todo = S.rows.filter((r) => !r.pos && !r.why);
@@ -590,6 +613,7 @@ function loadRows() {
       r.busy = false;
       r.pos = res.pos || null;
       r.why = res.why || "";
+      r.detail = res.detail || "";
       if (!S.open || gen !== S.gen) return;
       S.resolving = Math.max(0, S.resolving - 1);
       if (!S.resolving && !S.fitted) { S.fitted = true; scheduleRender(); setTimeout(() => fitAll(), 60); }
