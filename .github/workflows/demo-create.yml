@@ -1,5 +1,5 @@
 # 訪問リストの保存イベント（repository dispatch: demo-request）で、デモサイトを即時に自動作成する
-name: demo-request
+name: demo-create
 
 on:
   repository_dispatch:
@@ -55,10 +55,15 @@ jobs:
       - name: Claude Code でデモサイトを作る
         uses: anthropics/claude-code-action@v1
         with:
+          # 認証はどちらか一方を Secrets に登録すればよい（空のほうは無視される）。
+          #   ANTHROPIC_API_KEY ... APIキー（従量課金。ワークスペースで月額上限をかけられる）
+          #   CLAUDE_CODE_OAUTH_TOKEN ... サブスクリプションの長期トークン（claude setup-token で発行）
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # 標準は Sonnet。Opus は使わない。1回の暴走を防ぐため回数にも上限を置く
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # 標準は Sonnet（Opus は使わない）。速度優先なら、リポジトリ変数 DEMO_MODEL に Haiku を入れて切り替える。
+          # 1回の暴走を防ぐため回数にも上限を置く
           claude_args: |
-            --model claude-sonnet-5-5
+            --model ${{ vars.DEMO_MODEL || 'claude-sonnet-5-5' }}
             --max-turns 40
             --allowedTools "Read,Write,Edit,Glob,Grep,WebFetch,Bash(python3:*),Bash(sh:*),Bash(ls:*),Bash(mkdir:*),Bash(curl:*)"
           prompt: |
