@@ -1,7 +1,8 @@
 {
   "name": "MISERU+ 契約",
   "short_name": "MISERU+契約",
-  "start_url": "/",
+  "start_url": "/contract/",
+  "scope": "/contract/",
   "display": "standalone",
   "background_color": "#0b0d12",
   "theme_color": "#0b0d12",
