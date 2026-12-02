@@ -2150,3 +2150,14 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .doc-ic svg { width: 26px; height: 26px; }
 .doc-name { font-size: 15px; }
 .doc-arrow { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: rgba(255,255,255,.07); stroke: #a5b4ff; }
+
+/* ---------- 資料デザイン v3（アプリ全体とバランス） ---------- */
+.mat-card { overflow: visible; }
+.mat-card::before, .mat-card::after { display: none; }
+.mat-title { font-size: 20px; font-weight: 800; letter-spacing: .02em; background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--text); }
+.doc-item { background: var(--tile); border: 1px solid var(--line); border-radius: 16px; padding: 13px 14px; box-shadow: none; }
+.doc-item::before { display: none; }
+.doc-ic { width: 44px; height: 44px; border-radius: 13px; background: var(--aurora-soft); box-shadow: none; }
+.doc-ic svg { width: 24px; height: 24px; stroke: #7dd3fc; }
+.doc-name { font-size: 14.5px; }
+.doc-arrow { width: 18px; height: 18px; padding: 0; border-radius: 0; background: none; stroke: var(--sub); }
