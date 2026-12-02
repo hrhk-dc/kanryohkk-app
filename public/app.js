@@ -4191,18 +4191,24 @@ function makerApplyCase() {
   makerApplyCase();
 })();
 
-/* ---------- 左端から右スワイプで開いているものを閉じる ---------- */
+/* ---------- スワイプで開いているものを閉じる ---------- */
 { let swX = null, swY = null;
-  document.addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; swX = t.clientX <= 28 ? t.clientX : null; swY = t.clientY; }, { passive: true });
+  document.addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; swX = t.clientX; swY = t.clientY; }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (swX === null) return;
     const t = e.changedTouches[0];
-    const dx = t.clientX - swX, dy = t.clientY - swY;
+    const dx = t.clientX - swX, dy = t.clientY - swY, startX = swX;
     swX = null;
-    if (dx < 64 || Math.abs(dy) > 42) return;
+    // メニューが開いている時は、右へのスワイプで閉じる（始めた場所は問わない）
+    if (menuLayer.classList.contains("open")) {
+      if (dx >= 48 && Math.abs(dy) <= 60) setMenu(false);
+      return;
+    }
+    // 資料ビューアは、左端から右へスワイプした時だけ閉じる
     const viewer = document.getElementById("docViewer");
-    if (viewer && !viewer.classList.contains("hidden")) { document.getElementById("docBack")?.click(); return; }
-    if (menuLayer.classList.contains("open")) { setMenu(false); return; }
+    if (viewer && !viewer.classList.contains("hidden") && startX <= 28 && dx >= 64 && Math.abs(dy) <= 42) {
+      document.getElementById("docBack")?.click();
+    }
   }, { passive: true });
 }
 
