@@ -16,6 +16,7 @@ import { cachedSearch } from "../../lib/search-cache.js";
 import { osmLevel, levelRank } from "../../lib/jp-geocode.js";
 import { geocodeJpAddress as gsiGeocode } from "../../public/jp-geocode.js";
 import { hoursFromWebsite } from "../../lib/shop-hours.js";
+import { withInfoLines, findNamedPlace, infoOfPlace, nominatimNamedPlace, hoursOfTags } from "../../lib/hours-finder.js";
 import { withAddrLines, nearestAddress, detailAddress, gsiReverseTown, hasNumber } from "../../lib/house-number.js";
 
 // 外のサービスを呼ぶときの時間の上限（ミリ秒）。超えたら、その手順はあきらめて次へ進む
@@ -133,11 +134,11 @@ async function handle(req) {
       try {
         // 座標がリンクにあるときは150m。店名・住所から探した目安の座標のときは400m（店の照合は店名が合うものだけなので、広げても別の店は使わない）
         const radius = geocoded ? 400 : 150;
-        const key = `https://cache.local/osm-near/v4?k=${out.lat.toFixed(5)},${out.lng.toFixed(5)}&r=${radius}`;
+        const key = `https://cache.local/osm-near/v5?k=${out.lat.toFixed(5)},${out.lng.toFixed(5)}&r=${radius}`;
         const near = await cachedSearch({ cache, key, run: async () => {
           // 待ちすぎないよう、ミラーは2つまで・1つ5秒まで
           // 同じ問い合わせで、座標のすぐ近く（30m）の番地の付いた建物・点も取る（住所を番地まで補うため）
-          const els = await overpassFetch(withAddrLines(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius }), out.lat, out.lng), timedFetch(OVERPASS_MS), OVERPASS_MIRRORS.slice(0, 2));
+          const els = await overpassFetch(withInfoLines(withAddrLines(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius }), out.lat, out.lng), out.lat, out.lng, radius), timedFetch(OVERPASS_MS), OVERPASS_MIRRORS.slice(0, 2));
           return { els: els.map((e) => ({ el: e, tags: e.tags || {} })) };
         } }, hits);
         nearEls = near.data.els.map((x) => x.el);
@@ -151,13 +152,30 @@ async function handle(req) {
           out.phone = s.phone || "";
           out.website = s.website || "";
           out.insta = s.insta || "";
-          if (s.hasHours) { out.hours = hoursText(s.hours); out.hoursSource = "OpenStreetMap"; }
+          if (s.hasHours) { out.hours = hoursOfTags(shopTags) || hoursText(s.hours); out.hoursSource = "OpenStreetMap"; }
         } else {
           notes.push("電話番号は、OpenStreetMap にこの店のデータがありませんでした（手で入れてください）");
         }
       } catch { notes.push("店のデータ（OpenStreetMap）を取得できませんでした。時間をおいてもう一度お試しください"); }
     } else {
       notes.push("リンクに場所（座標）がありませんでした");
+    }
+
+    // 3a) 店の一覧に無い種類の店でも、店名が合う場所に営業時間・サイトがあれば使う（地図データ。無料）
+    if (!out.hours && parts.name && out.lat != null) {
+      const inf = infoOfPlace(findNamedPlace(nearEls, parts.name, out.lat, out.lng, geocoded ? 600 : 300));
+      if (inf.hours) { out.hours = inf.hours; out.hoursSource = "OpenStreetMap"; }
+      if (!out.website && inf.website) out.website = inf.website;
+      if (!out.phone && inf.phone) out.phone = inf.phone;
+      // まだ無ければ、店名を座標の近くに限って Nominatim で探す（1秒に1回までなので、前の問い合わせから間を空ける）
+      if (!out.hours) {
+        try {
+          const n = await cachedSearch({ cache, key: `https://cache.local/nominatim-name/v1?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}&q=${encodeURIComponent(parts.name)}`, run: async () => { await pause(1100); return nominatimNamedPlace(parts.name, out.lat, out.lng, timedFetch(NOMINATIM_MS)); } }, hits);
+          if (n.data?.hours) { out.hours = n.data.hours; out.hoursSource = "OpenStreetMap"; }
+          if (!out.website && n.data?.website) out.website = n.data.website;
+          if (!out.phone && n.data?.phone) out.phone = n.data.phone;
+        } catch { /* 見つからなければ次へ */ }
+      }
     }
 
     // 3b) 営業時間が無く、お店のサイトが分かっているときは、そのサイトを1回だけ開いて営業時間を読む（無料。4秒まで）
