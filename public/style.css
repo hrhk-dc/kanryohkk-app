@@ -2208,3 +2208,12 @@ button.home-bar-cell:active { transform: scale(.97); }
 .t-keiyaku { border-color: rgba(244,114,182,.5); background: linear-gradient(160deg, rgba(244,114,182,.14), rgba(168,85,247,.05)); }
 .t-seikyu { border-color: rgba(251,191,36,.55); background: linear-gradient(160deg, rgba(251,191,36,.14), rgba(249,115,22,.05)); }
 .t-hearing { border-color: rgba(74,222,128,.5); background: linear-gradient(160deg, rgba(74,222,128,.14), rgba(20,184,166,.05)); }
+
+/* ---------- ホーム：メニューと報告漏れを分ける ---------- */
+#tab-home .card { border: 1px solid var(--line); }
+#tab-home .home-missing-card {
+  margin-top: 22px;
+  border: 1.5px solid rgba(251, 191, 36, .45);
+  background: linear-gradient(160deg, rgba(251, 191, 36, .09), rgba(249, 115, 22, .04));
+}
+#tab-home .home-missing-card .home-sec { color: #fcd34d; }
