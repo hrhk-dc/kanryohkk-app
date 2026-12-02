@@ -4056,7 +4056,7 @@ window.dcVisitBridge = {
       scroll.appendChild(img);
     } else showFrame(src);
   }
-  document.querySelectorAll(".doc-item[data-doc-src]").forEach((b) => b.addEventListener("click", () => openDoc(b)));
+  document.querySelectorAll(".doc-item[data-doc-src], [data-doc-open][data-doc-src]").forEach((b) => b.addEventListener("click", () => openDoc(b)));
   document.getElementById("docBack")?.addEventListener("click", () => {
     viewer.classList.add("hidden");
     frame.src = "about:blank";
