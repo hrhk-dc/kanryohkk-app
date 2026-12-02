@@ -213,9 +213,12 @@ function buildDom() {
         <button type="button" class="vm-icon-btn" data-vm="close" aria-label="地図を閉じる">${ic("close")}</button>
         <div class="vm-title"><b id="vmTitle"></b><small id="vmSub"></small></div>
         <label class="vm-chip vm-pick hidden" id="vmPick" aria-label="日付を選ぶ">${ic("cal")}<span id="vmPickTx"></span><input type="date" class="vm-date-in" id="vmPickIn"></label>
+        <button type="button" class="vm-icon-btn sm vm-fold" id="vmFold" data-vm="fold" aria-controls="vmTabs"></button>
       </div>
-      <div class="seg vm-sets" id="vmSets"></div>
-      <div class="seg vm-kinds" id="vmKinds"></div>
+      <div class="vm-tabs" id="vmTabs"><div class="vm-tabs-in">
+        <div class="seg vm-sets" id="vmSets"></div>
+        <div class="seg vm-kinds" id="vmKinds"></div>
+      </div></div>
     </header>
     <button type="button" class="vm-miss-chip hidden" id="vmMissChip" data-vm="miss"></button>
     <div class="vm-fabs" id="vmFabs">
@@ -241,23 +244,88 @@ function buildDom() {
     if (d) { editDate(d.dataset.vmDate, d.value); return; }
     if (e.target.id === "vmPickIn" && e.target.value && e.target.value !== S.pickDate) { S.pickDate = e.target.value; S.sel = null; S.fitted = false; loadRows(); }
   });
-  const grab = root.querySelector(".vm-grab");
-  let y0 = null;
-  grab.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; }, { passive: true });
-  grab.addEventListener("touchend", (e) => {
-    if (y0 == null) return;
-    const dy = e.changedTouches[0].clientY - y0; y0 = null;
-    if (Math.abs(dy) > 24) { e.preventDefault(); setSheet(dy < 0); }
-  });
+  dragSheet(root.querySelector(".vm-grab"), root);
   return root;
 }
 
-function setSheet(open) {
+// ---------- 上の項目（一覧・業種の切り替え）を折りたたむ ----------
+const FOLD_KEY = "dc-vm-top-min";
+function readFold() { try { return localStorage.getItem(FOLD_KEY) === "1"; } catch { return false; } }
+function setFold(min) {
+  S.topMin = min;
+  S.root.classList.toggle("top-min", min);
+  const b = $("#vmFold");
+  if (b) {
+    b.innerHTML = ic(min ? "down" : "up");
+    b.setAttribute("aria-label", min ? "上の項目を開く" : "上の項目をたたんで地図を広く見る");
+    b.setAttribute("aria-expanded", String(!min));
+  }
+  try { localStorage.setItem(FOLD_KEY, min ? "1" : "0"); } catch { /* 覚えられなくても動く */ }
+}
+
+// ---------- 下のシート：つまみを上下に動かすと、好きな高さで止まる ----------
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+function sheetMin() { return S.sheetMin || 190; }
+function sheetMax() { return Math.max(sheetMin() + 80, window.innerHeight - topH() - 8); }
+
+function setSheet(open, px) {
+  const sh = $("#vmSheet");
+  if (!sh) return;
+  const cur = sh.getBoundingClientRect().height;
   S.sheetOpen = open;
+  if (open) {
+    const h = Math.round(clamp(px || S.sheetPx || window.innerHeight * 0.6, sheetMin() + 60, sheetMax()));
+    S.sheetPx = h;
+    if (!sh.style.height) { sh.style.height = `${Math.round(cur)}px`; void sh.offsetHeight; }
+    sh.style.height = `${h}px`;
+  } else if (sh.style.height) {
+    // 閉じるときも滑らかに：いったん閉じた高さまで縮めてから、高さの指定を外す
+    sh.style.height = `${Math.round(sheetMin())}px`;
+    clearTimeout(S.sheetT);
+    S.sheetT = setTimeout(() => { if (S.root && !S.sheetOpen && !S.drag) sh.style.height = ""; }, 300);
+  }
   S.root.classList.toggle("sheet-open", open);
   const g = $(".vm-grab");
   if (g) g.setAttribute("aria-expanded", String(open));
   renderActions();
+}
+
+function dragSheet(grab, root) {
+  const sheet = () => root.querySelector(".vm-sheet");
+  grab.addEventListener("pointerdown", (e) => {
+    if (e.button > 0) return;
+    const h0 = sheet().getBoundingClientRect().height;
+    S.drag = { id: e.pointerId, y0: e.clientY, h0, moved: false, y: e.clientY, t: e.timeStamp, v: 0 };
+    try { grab.setPointerCapture(e.pointerId); } catch { /* なし */ }
+  });
+  grab.addEventListener("pointermove", (e) => {
+    const d = S.drag;
+    if (!d || d.id !== e.pointerId) return;
+    const dy = d.y0 - e.clientY;
+    if (!d.moved && Math.abs(dy) < 6) return;
+    if (!d.moved) { d.moved = true; clearTimeout(S.sheetT); root.classList.add("sheet-drag"); }
+    const dt = Math.max(1, e.timeStamp - d.t);
+    d.v = (e.clientY - d.y) / dt; d.y = e.clientY; d.t = e.timeStamp;
+    const h = clamp(d.h0 + dy, sheetMin() - 20, sheetMax());
+    d.h = h;
+    sheet().style.height = `${Math.round(h)}px`;
+    root.classList.toggle("sheet-open", h > sheetMin() + 30);
+  });
+  const end = (e) => {
+    const d = S.drag;
+    if (!d || d.id !== e.pointerId) return;
+    S.drag = null;
+    root.classList.remove("sheet-drag");
+    if (!d.moved) return;
+    S.noClick = true; setTimeout(() => { S.noClick = false; }, 350);
+    const h = d.h || sheet().getBoundingClientRect().height;
+    // 下に素早く払う・閉じた高さの近くで離す → 閉じる。上に素早く払う → 一番上まで。それ以外 → 離したところで止める
+    if (d.v > 0.9 || h < sheetMin() + 50) setSheet(false);
+    else if (d.v < -0.9) setSheet(true, sheetMax());
+    else setSheet(true, h);
+  };
+  grab.addEventListener("pointerup", end);
+  grab.addEventListener("pointercancel", end);
 }
 
 // 店の並び（地図に出せる店だけ。番号はこの順で1から）
@@ -309,7 +377,8 @@ function render() {
   const h = S.ctx.h;
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   $("#vmTitle").textContent = set ? set.title : "";
-  $("#vmSub").textContent = set ? `${set.sub ? set.sub + "・" : ""}${S.rows.length}件` : "";
+  const kl = S.kind !== "all" ? `${(KINDS.find(([k]) => k === S.kind) || [])[1] || ""}・` : "";
+  $("#vmSub").textContent = set ? `${set.sub ? set.sub + "・" : ""}${kl}${S.rows.length}件` : "";
   const all = set ? set.list : [];
   $("#vmKinds").innerHTML = KINDS.map(([k, t]) => `<button type="button" class="seg-btn${k === S.kind ? " active" : ""}" data-vm-kind="${k}">${t} <span class="vm-cnt">${all.filter((v) => kindOk(k, v, h)).length}</span></button>`).join("");
   $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)}${s.pick && s.key !== S.setKey ? "" : ` <span class="vm-cnt">${s.list.length}</span>`}</button>`).join("");
@@ -462,7 +531,7 @@ function renderPins(list) {
       keyboard: false, title: S.ctx.h.shopOf(r.v) || "", riseOnHover: true,
       zIndexOffset: S.sel === r.v.id ? 1000 : 0,
     }).addTo(S.layer);
-    m.on("click", () => select(r.v.id, false));
+    m.on("click", () => select(r.v.id, "pin"));
   });
 }
 
@@ -479,9 +548,11 @@ function fitAll(animate = true) {
 }
 
 // 選んだ店がシートに隠れないように、少し上にずらして見せる
-function panToPos(pos) {
+function panToPos(pos, keepZoom = false) {
   if (!S.map || !pos) return;
-  const z = Math.max(S.map.getZoom(), 15);
+  const now = S.map.getZoom();
+  // ピンを押したときは、拡大はそのままで、そのピンを見える範囲の真ん中に動かす
+  const z = keepZoom ? now : Math.max(now, 15);
   const p = S.map.project([pos.lat, pos.lng], z).add([0, (sheetH() - topH()) / 2]);
   S.map.setView(S.map.unproject(p, z), z, { animate: true });
 }
@@ -490,6 +561,7 @@ function select(id, pan) {
   S.sel = id;
   render();
   const r = S.rows.find((x) => x.v.id === id);
+  if (pan === "pin") { if (r && r.pos) requestAnimationFrame(() => panToPos(r.pos, true)); return; }
   if (pan && r && r.pos) panToPos(r.pos);
   if (pan) setSheet(false);
 }
@@ -531,7 +603,8 @@ function onClick(e) {
     case "zout": S.map && S.map.zoomOut(1); break;
     case "fit": fitAll(); break;
     case "me": locate(true); break;
-    case "sheet": setSheet(!S.sheetOpen); break;
+    case "sheet": if (!S.noClick) setSheet(!S.sheetOpen); break;
+    case "fold": setFold(!S.topMin); break;
     case "unsel": S.sel = null; render(); break;
     case "miss": {
       setSheet(true);
@@ -656,6 +729,7 @@ function onPop() { if (S.open) { S.histPushed = false; closeVisitMap(); } }
 export async function openVisitMap(ctx) {
   if (S.open) return;
   S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "plan"; S.kind = "all"; S.sheetOpen = false;
+  S.sheetPx = 0; S.sheetMin = 0; S.drag = null; S.noClick = false;
   const init = (ctx.initial && ctx.initial()) || {};
   S.pickDate = init.pickDate || "";
   const sets = ctx.sets({ pickDate: S.pickDate });
@@ -663,6 +737,7 @@ export async function openVisitMap(ctx) {
   S.root = buildDom();
   document.body.appendChild(S.root);
   document.body.classList.add("vm-open");
+  setFold(readFold());
   // 画面ごとの拡大（iPhone のピンチ・ダブルタップ）をしない。地図の拡大は地図だけが受ける
   const noZoom = (e) => e.preventDefault();
   S.root.addEventListener("gesturestart", noZoom);
@@ -674,8 +749,17 @@ export async function openVisitMap(ctx) {
   try { history.pushState({ dcVisitMap: 1 }, ""); S.histPushed = true; } catch { S.histPushed = false; }
   // 右のボタンは、下のシートの高さに合わせて上下する
   const sheet = S.root.querySelector(".vm-sheet");
-  const setH = () => S.root && S.root.style.setProperty("--vm-sheet-h", `${Math.round(sheet.getBoundingClientRect().height)}px`);
-  if (window.ResizeObserver) { S.ro = new ResizeObserver(setH); S.ro.observe(sheet); }
+  const top = S.root.querySelector(".vm-top");
+  const setH = () => {
+    if (!S.root) return;
+    const h = Math.round(sheet.getBoundingClientRect().height), th = Math.round(top.getBoundingClientRect().height);
+    if (!S.sheetOpen && !S.drag && !sheet.style.height) S.sheetMin = h;
+    S.root.style.setProperty("--vm-sheet-h", `${h}px`);
+    S.root.style.setProperty("--vm-top-h", `${th}px`);
+    // シートを高く上げたときは、右の丸いボタンを隠す（上のバーと重ならないように）
+    S.root.classList.toggle("sheet-tall", h > window.innerHeight - th - 240);
+  };
+  if (window.ResizeObserver) { S.ro = new ResizeObserver(setH); S.ro.observe(sheet); S.ro.observe(top); }
   // 地図より先に一覧を出しておく（地図の読み込みを待たない）
   loadRows();
   setH();
