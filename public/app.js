@@ -3031,8 +3031,7 @@ $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
 function renderHome() {
   if (!currentUser || !$("#homeStats")) return;
   const t = today();
-  const wd = "日月火水木金土"[new Date(`${t}T00:00:00`).getDay()];
-  $("#homeDate").textContent = `${fmtDateJa(t)}（${wd}）`;
+  $("#homeDate").textContent = fmtDateJa(t);
   const todays = visits.filter((v) => v.visitDate === t);
   const done = todays.filter((v) => visitStatus(v).done).length;
   const missing = missingVisits();
