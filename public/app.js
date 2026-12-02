@@ -3931,3 +3931,23 @@ window.dcVisitBridge = {
   },
 };
 
+// 資料をアプリ内で開くビューア
+(function () {
+  const viewer = document.getElementById("docViewer");
+  const frame = document.getElementById("docFrame");
+  const title = document.getElementById("docTitle");
+  if (!viewer || !frame) return;
+  document.querySelectorAll(".doc-item[data-doc-src]").forEach((b) => {
+    b.addEventListener("click", () => {
+      title.textContent = b.querySelector(".doc-name")?.textContent || "資料";
+      frame.src = b.dataset.docSrc;
+      viewer.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+    });
+  });
+  document.getElementById("docBack")?.addEventListener("click", () => {
+    viewer.classList.add("hidden");
+    frame.src = "about:blank";
+    document.body.style.overflow = "";
+  });
+})();

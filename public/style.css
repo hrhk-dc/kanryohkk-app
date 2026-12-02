@@ -2120,3 +2120,12 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .doc-item.g5 { --doc-grad: linear-gradient(135deg,#22d3ee,#818cf8); }
 .doc-item.g6 { --doc-grad: linear-gradient(135deg,#818cf8,#e879f9); }
 .doc-item.g7 { --doc-grad: linear-gradient(135deg,#38bdf8,#e879f9); }
+
+/* ---------- 資料ビューア（アプリ内表示） ---------- */
+.doc-item { width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 12px; }
+.doc-viewer { position: fixed; inset: 0; z-index: 300; background: var(--bg); display: flex; flex-direction: column; }
+.doc-viewer.hidden { display: none; }
+.doc-viewer-head { display: flex; align-items: center; gap: 12px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.doc-back { flex: none; border: 1px solid var(--line); background: var(--tile); color: var(--text); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.doc-viewer-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-frame { flex: 1; width: 100%; border: 0; background: #fff; }
