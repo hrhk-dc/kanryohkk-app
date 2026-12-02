@@ -1808,13 +1808,27 @@ function setRowStatus(row, text, cls = "") {
     const mapsInput = [...row.querySelectorAll("[data-field-id]")].find((el) => formats.visit.find((f) => f.id === el.dataset.fieldId)?.type === "maps");
     (mapsInput?.closest("label") || row).appendChild(s);
   }
-  s.textContent = text;
-  s.className = `lookup-status ${cls}`;
-  // 読み取り中は、文字の前に小さな回る輪を出し、「読み取り直す」のアイコンも回す
+  // 読み取り中は、回る輪＋太字の「読み取り中…」＋何を調べているか（小さめ）を、目立つ囲みで出す。「読み取り直す」のアイコンも回す
   const busy = /(^|\s)busy(\s|$)/.test(cls);
+  if (busy) {
+    s.innerHTML = `<span class="ls-spin" aria-hidden="true"></span><span class="ls-text"><strong>読み取り中…</strong><small></small></span>`;
+    s.querySelector("small").textContent = text;
+  } else {
+    s.textContent = text;
+  }
+  s.className = `lookup-status ${cls}`;
   s.setAttribute("role", "status");
   s.setAttribute("aria-busy", busy ? "true" : "false");
   row.querySelector("button[data-relookup]")?.classList.toggle("busy", busy);
+  // カード全体でも分かるように：上の端に流れる細い帯と、見出しの横に「読み取り中」の札
+  row.classList.toggle("is-loading", busy);
+  row.setAttribute("aria-busy", busy ? "true" : "false");
+}
+// 営業時間が見つからなかったときは、空欄のまま「見つかりませんでした」と欄の中に薄く出す（入れれば消える）
+function markHoursResult(row, info) {
+  const el = row.querySelector('[data-field-id="hours"]');
+  if (!el) return;
+  el.placeholder = !el.value && info && !info.hours ? "営業時間は見つかりませんでした（分かれば入れてください）" : "";
 }
 // 住所の欄が、すぐ返す版で入れた値のまま（人が直していない）で、詳しい版がもっと細かい住所（番地まで）を返したら差し替える
 function upgradeAddress(row, quickAddr, info) {
@@ -1839,14 +1853,15 @@ async function lookupRow(row, overwrite = false, phase = "both") {
   let quick = null;
   let n = 0;
   if (phase !== "full") {
-    setRowStatus(row, "マップから店舗情報を読み取り中…", "busy");
+    setRowStatus(row, "店名・住所を調べています", "busy");
     try {
       quick = await mapsLookup(url, true);
       if (quick.ok) {
         n = applyLookup(row, quick, overwrite);
+        row.dataset.lookupName = [quick.name, quick.area].filter(Boolean).join("・");
         row.dataset.quickAddr = row.querySelector('[data-field-id="address"]')?.value === quick.address ? quick.address : "";
         if (phase === "quick") { setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などは続けて調べます）`, "ok"); return quick; }
-        setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などを調べています…）`, "ok busy");
+        setRowStatus(row, `${row.dataset.lookupName ? `${row.dataset.lookupName}を入れました。` : ""}営業時間・電話などを調べています`, "busy");
       } else if (/URLではありません|短縮URL/.test(quick.error || "")) {
         setRowStatus(row, `読み取れませんでした：${quick.error}（手入力してください）`, "ng");
         return quick;
@@ -1854,7 +1869,7 @@ async function lookupRow(row, overwrite = false, phase = "both") {
     } catch { /* すぐ返す版が使えないときは、通常版だけで読む */ }
   }
   // まとめて貼ったときの後半（営業時間・電話など）も、調べている間は回る輪を出す
-  if (phase === "full") { const s = row.querySelector(".lookup-status"); if (s) setRowStatus(row, s.textContent.replace(/（営業時間・電話などは続けて調べます）$/, "（営業時間・電話などを調べています…）"), "ok busy"); }
+  if (phase === "full") setRowStatus(row, `${row.dataset.lookupName ? `${row.dataset.lookupName}を入れました。` : ""}営業時間・電話などを調べています`, "busy");
   try {
     const info = await mapsLookup(url);
     if (!info.ok) {
@@ -1866,7 +1881,8 @@ async function lookupRow(row, overwrite = false, phase = "both") {
     n += applyLookup(row, info, overwrite && !quick?.ok);
     // ただし住所は、1段階目が町名までで、2段階目で番地まで分かったときは差し替える（人が直していなければ）
     n += upgradeAddress(row, row.dataset.quickAddr || quick?.address || "", info);
-    const what = [info.name, info.area, info.category && `業種：${info.category}${info.categorySource ? `（${info.categorySource}）` : ""}`].filter(Boolean).join("・");
+    markHoursResult(row, info);
+    const what = [info.name, info.area, info.category && `業種：${info.category}${info.categorySource ? `（${info.categorySource}）` : ""}`, info.hours && `営業時間：${info.hoursSource || "読み取りました"}`].filter(Boolean).join("・");
     const note = (info.notes || []).join(" / ");
     setRowStatus(row, `${what || "読み取りました"}${n ? `（${n}項目を入力）` : "（空欄はありませんでした）"}${note ? `　※${note}` : ""}`, "ok");
     return info;
