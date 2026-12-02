@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MISERU+ 制作ヒアリングシート</title>
+<style>
+  :root{--main:#1f3a5f;--accent:#c8a24a;--bg:#f5f6f8;--line:#d9dde3}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;background:var(--bg);color:#222}
+  header{background:var(--main);color:#fff;padding:20px 16px}
+  header h1{margin:0;font-size:20px}
+  header p{margin:6px 0 0;font-size:13px;opacity:.9}
+  main{max-width:760px;margin:0 auto;padding:16px}
+  section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+  section h2{margin:0 0 12px;font-size:16px;border-left:4px solid var(--accent);padding-left:8px}
+  label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+  label .req{color:#c0392b;font-size:12px;margin-left:6px}
+  input[type=text],input[type=tel],input[type=email],select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;font-size:15px;background:#fff}
+  textarea{min-height:96px;resize:vertical}
+  .checks{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px}
+  .checks label{display:inline-flex;align-items:center;gap:6px;font-weight:400;margin:4px 0}
+  .note{font-size:12px;color:#666;margin-top:4px}
+  button{width:100%;padding:14px;background:var(--main);color:#fff;border:0;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer}
+  #done{display:none;background:#eaf7ec;border:1px solid #9ccc9c;border-radius:10px;padding:16px}
+  #done button{background:#2e7d32;margin-top:10px}
+  #shareBtn{width:auto;background:var(--accent);color:#1f1f1f;padding:10px 16px;font-size:14px;margin-top:12px}
+  #shareModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;align-items:center;justify-content:center;padding:16px}
+  #shareBox{background:#fff;border-radius:12px;max-width:420px;width:100%;padding:20px;text-align:center}
+  #shareBox h2{margin:0 0 8px;font-size:17px}
+  #shareBox p{font-size:13px;color:#555;margin:4px 0 12px;word-break:break-all}
+  #qr{display:flex;justify-content:center;margin:12px 0}
+  #shareBox .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  #shareBox .row button,#shareBox .row a{display:block;width:100%;padding:12px 6px;border-radius:8px;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer;border:0;text-align:center}
+  .b-line{background:#06c755;color:#fff}
+  .b-sms{background:#34c759;color:#fff}
+  .b-mail{background:#eef1f4;color:#222;border:1px solid var(--line)!important}
+  .b-x{background:#000;color:#fff}
+  .b-fb{background:#1877f2;color:#fff}
+  .b-wa{background:#25d366;color:#fff}
+  .b-copy{background:var(--main);color:#fff;grid-column:1/-1}
+  .b-native{background:var(--accent);color:#1f1f1f;grid-column:1/-1}
+  .b-close{background:none;color:#666;font-weight:400!important;grid-column:1/-1}
+</style>
+</head>
+<body>
+<header>
+  <h1>MISERU+ 制作ヒアリングシート</h1>
+  <p>ホームページ制作のため、以下の項目にご回答ください。分からない項目は空欄のまま結構です。</p>
+  <button type="button" id="shareBtn">このヒアリングシートを共有する</button>
+</header>
+<div id="shareModal">
+  <div id="shareBox">
+    <h2>ヒアリングシートを共有</h2>
+    <p>QRコードを読み取るか、下のボタンから相手に送れます。</p>
+    <div id="qr"></div>
+    <p id="shareUrl"></p>
+    <div class="row">
+      <button type="button" class="b-native" id="nativeShare" style="display:none">もっと共有…（端末の共有メニュー）</button>
+      <a class="b-sms" id="smsShare">SMS（ショートメッセージ）で送る</a>
+      <a class="b-line" id="lineShare" target="_blank" rel="noopener">LINEで送る</a>
+      <a class="b-mail" id="mailShare">メールで送る</a>
+      <button type="button" class="b-copy" id="copyUrl">リンクをコピーする</button>
+      <button type="button" class="b-close" id="closeShare">閉じる</button>
+    </div>
+    <p>「もっと共有…」を開くと、端末に入っているアプリや送信方法がすべて出て、そこからも相手に送れます。</p>
+  </div>
+</div>
+<main>
+<form id="form"></form>
+<div id="done">
+  <h2 style="margin-top:0">送信ありがとうございました</h2>
+  <p>ご回答を受け付けました。内容を確認のうえ、担当よりご連絡いたします。</p>
+  <button type="button" id="copyBtn">回答内容をコピーする</button>
+</div>
+</main>
+<script>
+const D=(v)=>({t:"select",o:v});
+const FIELDS=[
+ {sec:"案件・お店の確認"},
+ {k:"caseNo",label:"案件番号",t:"text",req:1},
+ {k:"shop",label:"店舗名（屋号）",t:"text",req:1},
+ {k:"tel",label:"店舗電話番号",t:"tel",req:1},
+ {sec:"店舗の掲載情報"},
+ {k:"hours",label:"営業時間（例：11:00～15:00／17:00～22:00）",t:"text"},
+ {k:"holiday",label:"定休日",t:"text"},
+ {k:"parking",label:"駐車場",...D(["あり","なし","近隣にコインパーキングあり"])},
+ {k:"seats",label:"席数・規模の目安（例：カウンター8席、テーブル20席）",t:"text"},
+ {sec:"Web・SNSの現状"},
+ {k:"hpUrl",label:"現在のホームページURL（なければ空欄）",t:"text"},
+ {k:"gbp",label:"Googleビジネスプロフィール（Googleマップのお店情報）",...D(["登録済み","未登録","分からない"])},
+ {k:"listing",label:"掲載中のサイト",t:"checks",o:["食べログ","ホットペッパー","ぐるなび","その他（サイト名は補足欄へ）"]},
+ {k:"sns",label:"利用中のSNS",t:"checks",o:["Instagram","X","Facebook"]},
+ {k:"snsAccount",label:"SNSのアカウント名",t:"text"},
+ {sec:"集客とお店の魅力"},
+ {k:"problem",label:"集客でいちばん困っていること（詳しくは最後の補足欄にご記入ください）",...D(["新規のお客様が少ない","リピーターを増やしたい","予約・問い合わせを増やしたい","お店の情報が伝わっていない","特に困っていない","その他"])},
+ {k:"appeal",label:"一番の売り（看板メニュー・こだわり）／お客様からよく言われること",t:"area"},
+ {k:"price",label:"価格帯（お客様1人あたり）",...D(["〜1,000円","1,000〜3,000円","3,000〜5,000円","5,000〜10,000円","10,000円以上"])},
+ {k:"target",label:"来てほしいお客様層（例：近隣のファミリー層、女性のお客様など）",t:"text"},
+ {sec:"制作内容"},
+ {k:"plan",label:"お申込みプラン",...D(["月額1万円","月額3万円","月額5万円"])},
+ {k:"pages",label:"載せたい情報・ページ（月額3万円プランは最大3ページ、月額5万円プランは最大5ページ）",t:"area"},
+ {k:"menu",label:"メニュー・料金表",...D(["素材あり（お渡しできる）","これから用意する","制作側で整理してほしい"])},
+ {k:"photo",label:"写真素材（写真がある場合はおおよその枚数を補足欄へ）",...D(["お店の写真あり","撮影を希望","月額5万円プランの撮影を利用"])},
+ {k:"reserve",label:"予約・問い合わせの受け方",...D(["電話のみ","電話＋問い合わせフォーム","サイト内予約システム（月額5万円プラン）"])},
+ {k:"line",label:"公式LINE",...D(["新規作成を希望（月額3万円プラン以上）","既存のアカウントあり","不要"])},
+ {k:"mood",label:"雰囲気・イメージ（「その他」の場合は最後の補足欄にご記入ください）",...D(["和風","モダン","高級感","親しみやすい","ナチュラル","おまかせ","その他"])},
+ {k:"color",label:"使いたい色（具体的な色や組み合わせがあれば最後の補足欄にご記入ください）",...D(["赤系","オレンジ系","黄色系","緑系","青系","紫系","ピンク系","茶色・ベージュ系","白・黒・グレー系","おまかせ"])},
+ {k:"ref",label:"参考にしたいサイト（URLやお店の名前）",t:"text"},
+ {k:"logo",label:"ロゴ（「あり」の場合のお渡し方法は最後の補足欄にご記入ください）",...D(["あり","なし（店名の文字のみで可）","なし（作成を希望）"])},
+ {k:"domain",label:"ご希望のドメイン（例：yakitori-taro（未定・おまかせでも結構です））",t:"text"},
+ {sec:"進行・その他"},
+ {k:"timing",label:"公開のご希望時期（具体的な日付があれば最後の補足欄にご記入ください）",...D(["できるだけ早く","時期は未定","希望日がある"]),note:"制作の進み具合は、内容や素材のご提出状況により変わります。"},
+ {k:"material",label:"素材のお渡し方法（「その他」の場合の方法は最後の補足欄にご記入ください）",...D(["LINE","メール","その他"])},
+ {k:"extra",label:"【補足】「その他」の内容やSNSのアカウント名・駐車場の台数と場所・写真のおおよその枚数・ロゴのお渡し方法・公開の希望日など",t:"area"},
+ {k:"request",label:"ご要望・ご質問など",t:"area"},
+];
+const form=document.getElementById('form');
+let sec=null;
+for(const f of FIELDS){
+  if(f.sec){sec=document.createElement('section');sec.innerHTML=`<h2>${f.sec}</h2>`;form.appendChild(sec);continue;}
+  const wrap=document.createElement('div');
+  const lab=document.createElement('label');lab.textContent=f.label;
+  if(f.req){const s=document.createElement('span');s.className='req';s.textContent='必須';lab.appendChild(s);}
+  lab.htmlFor='f_'+f.k;wrap.appendChild(lab);
+  let el;
+  if(f.t==='select'){el=document.createElement('select');el.innerHTML='<option value="">選択してください</option>'+f.o.map(v=>`<option>${v}</option>`).join('');}
+  else if(f.t==='area'){el=document.createElement('textarea');}
+  else if(f.t==='checks'){el=document.createElement('div');el.className='checks';el.innerHTML=f.o.map(v=>`<label><input type="checkbox" name="f_${f.k}" value="${v}">${v}</label>`).join('');}
+  else{el=document.createElement('input');el.type=f.t||'text';}
+  if(f.t!=='checks'){el.id='f_'+f.k;el.name='f_'+f.k;if(f.req)el.required=true;}
+  wrap.appendChild(el);
+  if(f.note){const n=document.createElement('div');n.className='note';n.textContent=f.note;wrap.appendChild(n);}
+  sec.appendChild(wrap);
+}
+const btnWrap=document.createElement('section');
+btnWrap.innerHTML='<button type="submit">この内容で送信する</button>';
+form.appendChild(btnWrap);
+try{
+  const cur=JSON.parse(localStorage.getItem('dcCurrentCase')||'null');
+  if(cur){
+    const cn=document.getElementById('f_caseNo'); if(cn&&cur.caseNo)cn.value=cur.caseNo;
+    const sh=document.getElementById('f_shop'); if(sh&&cur.shop)sh.value=cur.shop;
+  }
+}catch(e){}
+let summary='';
+form.addEventListener('submit',e=>{
+  e.preventDefault();
+  const data={submittedAt:new Date().toISOString()};
+  const lines=['【制作ヒアリングシート】'];
+  for(const f of FIELDS){
+    if(!f.k)continue;
+    let v='';
+    if(f.t==='checks'){v=[...form.querySelectorAll(`[name="f_${f.k}"]:checked`)].map(c=>c.value).join('、');}
+    else{const el=document.getElementById('f_'+f.k);v=el?el.value.trim():'';}
+    data[f.k]=v;lines.push(`${f.label}：${v||'（未記入）'}`);
+  }
+  summary=lines.join('\n');
+  // ざっくり版：端末内に保存（公開時にFirebase dc-report-8e1d1 / hearings へ接続予定）
+  const saved=JSON.parse(localStorage.getItem('hearings')||'[]');saved.push(data);
+  localStorage.setItem('hearings',JSON.stringify(saved));
+  form.style.display='none';document.getElementById('done').style.display='block';
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+document.getElementById('copyBtn').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(summary);alert('回答内容をコピーしました');}
+  catch{prompt('コピーしてください',summary);}
+});
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function(){
+  const url=location.href;
+  const title='MISERU+ 制作ヒアリングシート';
+  const text='ホームページ制作のヒアリングシートです。ご記入をお願いいたします。';
+  const modal=document.getElementById('shareModal');
+  document.getElementById('shareUrl').textContent=url;
+  document.getElementById('lineShare').href='https://social-plugins.line.me/lineit/share?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text);
+  document.getElementById('mailShare').href='mailto:?subject='+encodeURIComponent(title)+'&body='+encodeURIComponent(text+'\n'+url);
+  document.getElementById('smsShare').href='sms:?&body='+encodeURIComponent(text+' '+url);
+  let qrMade=false;
+  const nativeBtn=document.getElementById('nativeShare');
+  if(navigator.share){nativeBtn.style.display='block';}
+  nativeBtn.addEventListener('click',async()=>{try{await navigator.share({title,text,url});}catch(e){}});
+  const openShare=()=>{
+    modal.style.display='flex';
+    if(!qrMade&&window.QRCode){new QRCode(document.getElementById('qr'),{text:url,width:200,height:200});qrMade=true;}
+  };
+  document.getElementById('shareBtn').addEventListener('click',openShare);
+  document.getElementById('closeShare').addEventListener('click',()=>{modal.style.display='none';});
+  modal.addEventListener('click',e=>{if(e.target===modal)modal.style.display='none';});
+  document.getElementById('copyUrl').addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(url);alert('リンクをコピーしました');}
+    catch{prompt('コピーしてください',url);}
+  });
+})();
+</script>
+</body>
+</html>
