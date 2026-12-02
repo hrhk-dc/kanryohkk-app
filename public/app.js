@@ -3931,23 +3931,77 @@ window.dcVisitBridge = {
   },
 };
 
-// 資料をアプリ内で開くビューア
+// 資料をアプリ内で全面表示するビューア（PDFは自前描画でGoogleビューアの枠を出さない）
 (function () {
   const viewer = document.getElementById("docViewer");
   const frame = document.getElementById("docFrame");
-  const title = document.getElementById("docTitle");
-  if (!viewer || !frame) return;
-  document.querySelectorAll(".doc-item[data-doc-src]").forEach((b) => {
-    b.addEventListener("click", () => {
-      title.textContent = b.querySelector(".doc-name")?.textContent || "資料";
-      frame.src = b.dataset.docSrc;
-      viewer.classList.remove("hidden");
-      document.body.style.overflow = "hidden";
-    });
-  });
+  const scroll = document.getElementById("docScroll");
+  const loading = document.getElementById("docLoading");
+  if (!viewer || !frame || !scroll) return;
+  let pdfJsPromise = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve();
+    if (!pdfJsPromise) {
+      pdfJsPromise = new Promise((res, rej) => {
+        const sc = document.createElement("script");
+        sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+        sc.onload = res; sc.onerror = rej;
+        document.head.appendChild(sc);
+      }).then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; });
+    }
+    return pdfJsPromise;
+  }
+  function setLoading(on) { loading.classList.toggle("hidden", !on); }
+  function showFrame(src) { scroll.classList.add("hidden"); scroll.innerHTML = ""; frame.src = src; frame.classList.remove("hidden"); setLoading(false); }
+  async function renderPdf(url, fallback) {
+    frame.classList.add("hidden"); frame.src = "about:blank";
+    scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
+    try {
+      await loadPdfJs();
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("fetch");
+      const buf = await r.arrayBuffer();
+      const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+      const W = scroll.clientWidth || window.innerWidth;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const v1 = page.getViewport({ scale: 1 });
+        const scale = W / v1.width;
+        const vp = page.getViewport({ scale: scale * dpr });
+        const cv = document.createElement("canvas");
+        cv.className = "doc-page";
+        cv.width = vp.width; cv.height = vp.height;
+        cv.style.height = (v1.height * scale) + "px";
+        scroll.appendChild(cv);
+        await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+      }
+      setLoading(false);
+    } catch (e) {
+      if (fallback) showFrame(fallback); else setLoading(false);
+    }
+  }
+  function openDoc(b) {
+    const type = b.dataset.docType, src = b.dataset.docSrc, fb = b.dataset.docFallback;
+    viewer.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    if (type === "pdf") renderPdf(src, fb);
+    else if (type === "img") {
+      frame.classList.add("hidden"); frame.src = "about:blank";
+      scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
+      const img = new Image();
+      img.className = "doc-img";
+      img.onload = () => setLoading(false);
+      img.onerror = () => { if (fb && img.src !== fb) img.src = fb; else setLoading(false); };
+      img.src = src;
+      scroll.appendChild(img);
+    } else showFrame(src);
+  }
+  document.querySelectorAll(".doc-item[data-doc-src]").forEach((b) => b.addEventListener("click", () => openDoc(b)));
   document.getElementById("docBack")?.addEventListener("click", () => {
     viewer.classList.add("hidden");
     frame.src = "about:blank";
+    scroll.innerHTML = "";
     document.body.style.overflow = "";
   });
 })();

@@ -2129,3 +2129,24 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .doc-back { flex: none; border: 1px solid var(--line); background: var(--tile); color: var(--text); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .doc-viewer-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .doc-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+
+/* ---------- 資料ビューア全面版 ---------- */
+.doc-viewer { background: #0b0e1a; }
+.doc-back { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 12px; z-index: 5; border: 1px solid rgba(255,255,255,.25); background: rgba(13,16,32,.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.doc-scroll { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.doc-scroll.hidden, .doc-frame.hidden, .doc-loading.hidden { display: none; }
+.doc-page { display: block; width: 100%; background: #fff; margin: 0 auto 10px; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+.doc-img { display: block; width: 100%; height: auto; }
+.doc-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.doc-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #cbd5ff; font-size: 14px; letter-spacing: .1em; z-index: 4; pointer-events: none; }
+/* ---------- 資料デザイン v2 ---------- */
+.mat-card { position: relative; overflow: hidden; }
+.mat-card::before { content: ""; position: absolute; top: -70px; right: -70px; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle, rgba(34,211,238,.35), transparent 65%); pointer-events: none; }
+.mat-card::after { content: ""; position: absolute; bottom: -80px; left: -60px; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle, rgba(232,121,249,.28), transparent 65%); pointer-events: none; }
+.mat-eyebrow { margin: 0 0 2px; font-size: 10px; font-weight: 800; letter-spacing: .42em; color: var(--sub); }
+.mat-title { font-size: 28px; }
+.doc-item { border: 1px solid transparent; background: linear-gradient(var(--tile), var(--tile)) padding-box, linear-gradient(120deg, rgba(34,211,238,.45), rgba(129,140,248,.35), rgba(232,121,249,.45)) border-box; padding: 15px 15px; border-radius: 20px; }
+.doc-ic { width: 50px; height: 50px; border-radius: 16px; box-shadow: 0 8px 18px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.35); }
+.doc-ic svg { width: 26px; height: 26px; }
+.doc-name { font-size: 15px; }
+.doc-arrow { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: rgba(255,255,255,.07); stroke: #a5b4ff; }
