@@ -47,7 +47,7 @@
   --font: "Outfit", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { overscroll-behavior-y: contain; }
+html, body { overscroll-behavior-y: contain; touch-action: manipulation; } /* ダブルタップでページごと拡大しない */
 body {
   margin: 0;
   background: var(--bg);
@@ -1811,7 +1811,7 @@ body.vm-open .time-sheet { z-index: 10040; }
 body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bottom)); }
 .vm-root {
   position: fixed; inset: 0; z-index: 10000; background: var(--bg); color: var(--text);
-  opacity: 0; transition: opacity .2s var(--ease); overscroll-behavior: contain;
+  opacity: 0; transition: opacity .2s var(--ease); overscroll-behavior: contain; touch-action: manipulation;
 }
 .vm-root.show { opacity: 1; }
 .vm-map { position: absolute; inset: 0; }
