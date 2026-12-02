@@ -44,7 +44,7 @@ const myEmail = () => (user?.email || "").toLowerCase();
 const isOwner = () => !!user && user.emailVerified && myEmail() === OWNER_EMAIL;
 const isAdmin = () => isOwner() || (!!user && user.emailVerified && (members.admins || []).includes(myEmail()));
 const isMember = () => isAdmin() || (!!user && user.emailVerified && (members.emails || []).includes(myEmail()));
-const signUrl = (id) => `${location.origin}/sign.html?k=${id}`;
+const signUrl = (id) => `${location.origin}/contract/sign.html?k=${id}`;
 const todayYmd = () => { const d = new Date(Date.now() + (9 * 60 + new Date().getTimezoneOffset()) * 60000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 function newId(len = 24) {
   const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
