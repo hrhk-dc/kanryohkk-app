@@ -378,6 +378,7 @@ function renderCard(list, no) {
         ${addr || dist ? `<div class="vm-card-sub">${[addr, dist].filter(Boolean).map(h.esc).join(" · ")}</div>` : ""}
         ${r.pos?.approx ? `<div class="vm-card-sub vm-approx">番地までは分からず、ピンは町名・丁目あたりの目安です</div>` : ""}
         ${!r.pos && !r.busy ? `<div class="vm-card-sub vm-approx">位置が不明：${h.esc(WHY[r.why] || WHY.notfound)}</div>` : ""}
+        ${h.memoHtml ? h.memoHtml(v) : ""}
       </div>
       <button type="button" class="vm-icon-btn sm" data-vm="unsel" aria-label="お店の情報を閉じる">${ic("close")}</button>
     </div>

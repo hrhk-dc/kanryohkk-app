@@ -2076,6 +2076,12 @@ $("#visitSort").addEventListener("change", renderVisitList);
 const caseNum = (v) => caseSeq(v.caseNo);
 const timeOf = (v) => (v.items || []).find((i) => i.type === "time")?.value || "99:99";
 const textOf = (v, id) => (v.items || []).find((i) => i.id === id)?.value || "";
+/* メモ（入力の「メモ」欄）をカードに出す。長いときは3行で切り、タップで全文。空なら何も出さない */
+const memoHtml = (v) => { const m = textOf(v, "memo").trim(); return m ? `<div class="card-memo" data-memo-toggle title="タップで全文">${ic("info")}<span>${esc(m)}</span></div>` : ""; };
+document.addEventListener("click", (e) => {
+  const m = e.target.closest("[data-memo-toggle]");
+  if (m && !e.target.closest("a, button")) m.classList.toggle("open");
+});
 /* 住所の文字から 都道府県／市／区 を分ける（項目が空のときの予備） */
 function splitPlace(text) {
   const t = String(text || "").replace(/^日本[、,]?\s*/, "").replace(/〒?\s*\d{3}-?\d{4}\s*/, "").trim();
@@ -2447,6 +2453,7 @@ function laterRowHtml(v) {
     <div class="mini-main">
       <div class="mini-title">${v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
       <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
+      ${memoHtml(v)}
     </div>
     <div class="btn-row" style="margin:0">
       ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a><button class="btn small pill-plate" type="button" data-copy="${esc(maps)}">MapURLをコピー</button>` : ""}
@@ -2851,6 +2858,7 @@ function visitMiniHtml(v, opts = {}) {
     <div class="mini-main">
       <div class="mini-title">${time ? `<b>${esc(fmtHour(time))}</b>` : ""}${opts.showDate ? `<span class="mini-date">${esc(fmtDateJa(v.visitDate))}</span>` : ""}${v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
       <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
+      ${memoHtml(v)}
     </div>
     <div class="btn-row" style="margin:0">${st.html}
       ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a>` : ""}
@@ -2935,6 +2943,7 @@ const visitMapCtx = {
     esc, shopOf, placeOf, industryOf, personOf, mapsUrlOf,
     timeText: (v) => { const t = timeOf(v); return t === "99:99" ? "" : fmtHour(t); },
     addrText: (v) => textOf(v, "address"),
+    memoHtml: (v) => memoHtml(v),
     addrQuery: (v) => textOf(v, "address") || [shopOf(v), placeOf(v)].filter(Boolean).join(" "),
     statusHtml: (v) => visitStatus(v).html,
     isDone: (v) => visitStatus(v).done,
