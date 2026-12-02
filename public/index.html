@@ -239,6 +239,14 @@
             </select>
           </label>
         </div>
+        <!-- 日付で絞り込み（訪問日）。ボタンの上に透明な日付入力を重ねる。タップがそのまま当たるので、iPhone でもカレンダーが開く -->
+        <div class="date-filter-row">
+          <div class="date-pick">
+            <button type="button" class="btn small pill-plate" id="listDateBtn" tabindex="-1">日付で絞り込む</button>
+            <input type="date" id="listDate" class="date-pick-input" aria-label="報告を見る訪問日">
+          </div>
+          <button class="link-btn hidden" type="button" id="listDateClear">日付の指定を解除</button>
+        </div>
         <div class="list-meta">
           <span id="listCount"></span>
           <button class="link-btn hidden" type="button" id="clearFilters">条件をクリア</button>

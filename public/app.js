@@ -1404,7 +1404,14 @@ REMEMBER_SELECTS.forEach((id) => {
 
 ["#searchInput", "#sortSelect", "#resultFilter", "#authorFilter"].forEach((s) =>
   $(s).addEventListener(s === "#searchInput" ? "input" : "change", renderList));
+/* 日付で絞り込み：カレンダーで選んだ日の報告（訪問日。訪問日が無い報告は報告した日）だけ出す */
+const reportDay = (r) => itemVal(r.items, "visitDate") || visitOfReport(r)?.visitDate || (r.createdAt?.toDate ? ymd(r.createdAt.toDate()) : "");
+$("#listDate").addEventListener("change", renderList);
+// パソコンでは入力欄のどこを押してもカレンダーを開く（使えるブラウザだけ）
+$("#listDate").addEventListener("click", (e) => { try { e.currentTarget.showPicker?.(); } catch (err) { /* そのままの動きで開く */ } });
+$("#listDateClear").addEventListener("click", () => { $("#listDate").value = ""; renderList(); });
 $("#clearFilters").addEventListener("click", () => {
+  $("#listDate").value = "";
   $("#searchInput").value = ""; $("#sortSelect").value = "new";
   $("#resultFilter").value = ""; $("#authorFilter").value = "";
   rememberSelect("sortSelect", "resultFilter", "authorFilter");
@@ -1455,8 +1462,12 @@ function renderList() {
   const resF = $("#resultFilter").value;
   const authF = $("#authorFilter").value;
   const sort = $("#sortSelect").value;
+  const dayF = $("#listDate").value;
+  $("#listDateBtn").innerHTML = ic("calendar") + (dayF ? `訪問日 ${esc(dateShortJa(dayF))}` : "日付で絞り込む");
+  $("#listDateClear").classList.toggle("hidden", !dayF);
 
   const list = reports.filter((r) => {
+    if (dayF && reportDay(r) !== dayF) return false;
     if (resF && itemVal(r.items, "result") !== resF) return false;
     if (authF === "me" && !isMyReport(r)) return false;
     if (authF.startsWith("p:") && reportPerson(r) !== authF.slice(2)) return false;
@@ -1465,7 +1476,7 @@ function renderList() {
     return q.split(/\s+/).every((w) => text.includes(w));
   }).sort(SORTERS[sort] || SORTERS.new);
 
-  const filtered = q || resF || authF;
+  const filtered = q || resF || authF || dayF;
   // 絞り込み中の結果ごとの件数（成約◯件・検討中◯件…）も出す
   const byResult = {};
   list.forEach((r) => { const k = itemVal(r.items, "result") || "未入力"; byResult[k] = (byResult[k] || 0) + 1; });
