@@ -41,7 +41,7 @@
   const catLabel = (k) => (CATS.find(([c]) => c === k) || CATS[0])[1];
   // 業種の大きなジャンル（7）と子ジャンル：データ（data.js の GROUPS）が正。検索画面と提案リストで同じものを使う
   const GENRE_GROUPS = D.GROUPS;
-  const MAX_PAGES = 3;    // 1分類あたり60件まで
+  const MAX_PAGES = 10;   // 1分類あたり200件まで（サーバーの MAX_PAGES と同じ）
   const REASONS_BLOCK = ['出禁', '廃業・閉店', 'ターゲット外'];
   const SCREENS = ['search', 'proposal', 'list', 'later'];
   const NAV = [['search', '検索', 'search'], ['proposal', '提案', 'target'], ['list', '訪問予定', 'list'], ['later', '後で訪問', 'later']];
