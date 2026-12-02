@@ -1657,7 +1657,9 @@ async function addLinksAsRows(links, replaceRowEl = null) {
   const cards = [...document.querySelectorAll("#visitRows .row-card")].slice(start);
   const visited = fresh.filter((u) => findDupVisits(u).length).length;
   toast(visited ? `以前に登録した店舗のリンクが${visited}件あります（カードの黄色い表示を確認してください）` : `${fresh.length}件を追加しました${dup ? `（同じリンク${dup}件は省きました）` : ""}。店舗情報を読み取ります`);
-  for (const c of cards) await lookupRow(c);
+  // まず全部の店名・住所をすぐ入れ（4件ずつ同時）、そのあと営業時間・電話などを2件ずつ同時に足す
+  await runPool(cards, 4, (c) => lookupRow(c, false, "quick"));
+  await runPool(cards, 2, (c) => lookupRow(c, false, "full"));
   toast("読み取りが終わりました。内容を確認して保存してください");
 }
 // 1つの欄に複数のリンクを貼ったときも、1リンク＝1件に分ける
@@ -1701,17 +1703,25 @@ $("#cancelVisitEdit").addEventListener("click", resetVisitForm);
 
 /* ---------- Googleマップのリンクから店舗情報を読み取る ---------- */
 const lookupCache = new Map();
-async function mapsLookup(url) {
-  if (lookupCache.has(url)) return lookupCache.get(url);
+// quick=true：すぐ返す版（リンクに書かれた店名・住所・座標だけ）。false：営業時間・電話・業種まで調べる版
+async function mapsLookup(url, quick = false) {
+  const key = (quick ? "q:" : "f:") + url;
+  if (lookupCache.has(key)) return lookupCache.get(key);
   // 通信の一時的な失敗（圏外・混雑）は1回だけ自動でやり直す
-  const call = () => fetch(`/api/maps-info?url=${encodeURIComponent(url)}`);
+  const call = () => fetch(`/api/maps-info?${quick ? "quick=1&" : ""}url=${encodeURIComponent(url)}`);
   let r;
   try { r = await call(); } catch { await new Promise((res) => setTimeout(res, 800)); r = await call(); }
   if (r.status >= 500) { await new Promise((res) => setTimeout(res, 800)); r = await call(); }
   if (!r.ok && r.status !== 400) throw Object.assign(new Error(`読み取りサービスに接続できません（${r.status}）`), { code: r.status === 404 ? "lookup-missing" : "unavailable" });
   const j = await r.json();
-  if (j.ok) lookupCache.set(url, j);
+  if (j.ok) lookupCache.set(key, j);
   return j;
+}
+// 同時に動かす数を決めて、順番に処理する（まとめて貼ったとき、1件ずつ待たないように）
+async function runPool(items, size, fn) {
+  let i = 0;
+  const worker = async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
 }
 // 読み取った値を、その行の「空欄」にだけ入れる（入力済みは上書きしない）
 const LOOKUP_MAP = { shopName: "name", prefecture: "prefecture", city: "city", ward: "ward", area: "area", address: "address", category: "category", phone: "phone", hours: "hours", website: "website" };
@@ -1801,21 +1811,46 @@ function setRowStatus(row, text, cls = "") {
   s.textContent = text;
   s.className = `lookup-status ${cls}`;
 }
-async function lookupRow(row, overwrite = false) {
+// 読み取りは2段階：
+//  1) すぐ返す版で、店名・住所・地域を入れる（1〜2秒）
+//  2) 続けて、営業時間・電話・業種などを調べて、空欄にだけ足す（入れた店名・住所は上書きしない）
+// phase："both"（ふつう）／"quick"（1だけ）／"full"（2だけ。まとめて貼ったときの後半）
+async function lookupRow(row, overwrite = false, phase = "both") {
   const mapsInput = [...row.querySelectorAll("[data-field-id]")].find((el) => formats.visit.find((f) => f.id === el.dataset.fieldId)?.type === "maps");
   const url = mapsInput?.value.trim();
   if (!url || !MAPS_REGEX.test(url)) return null;
-  setRowStatus(row, "マップから店舗情報を読み取り中…");
+  if (overwrite && phase !== "full") { lookupCache.delete("q:" + url); lookupCache.delete("f:" + url); }
+  let quick = null;
+  let n = 0;
+  if (phase !== "full") {
+    setRowStatus(row, "マップから店舗情報を読み取り中…");
+    try {
+      quick = await mapsLookup(url, true);
+      if (quick.ok) {
+        n = applyLookup(row, quick, overwrite);
+        if (phase === "quick") { setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などは続けて調べます）`, "ok"); return quick; }
+        setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などを調べています…）`, "ok");
+      } else if (/URLではありません|短縮URL/.test(quick.error || "")) {
+        setRowStatus(row, `読み取れませんでした：${quick.error}（手入力してください）`, "ng");
+        return quick;
+      }
+    } catch { /* すぐ返す版が使えないときは、通常版だけで読む */ }
+  }
   try {
-    if (overwrite) lookupCache.delete(url);
     const info = await mapsLookup(url);
-    if (!info.ok) { setRowStatus(row, `読み取れませんでした：${info.error || "不明な理由"}（手入力してください）`, "ng"); return info; }
-    const n = applyLookup(row, info, overwrite);
+    if (!info.ok) {
+      if (quick?.ok) { setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・")}（営業時間・電話などは見つかりませんでした）`, "ok"); return quick; }
+      setRowStatus(row, `読み取れませんでした：${info.error || "不明な理由"}（手入力してください）`, "ng");
+      return info;
+    }
+    // 2段階目は、1段階目で入れた欄を上書きしない（空欄にだけ足す）
+    n += applyLookup(row, info, overwrite && !quick?.ok);
     const what = [info.name, info.area, info.category && `業種：${info.category}${info.categorySource ? `（${info.categorySource}）` : ""}`].filter(Boolean).join("・");
     const note = (info.notes || []).join(" / ");
     setRowStatus(row, `${what || "読み取りました"}${n ? `（${n}項目を入力）` : "（空欄はありませんでした）"}${note ? `　※${note}` : ""}`, "ok");
     return info;
   } catch (err) {
+    if (quick?.ok) { setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・")}（営業時間・電話などは読み取れませんでした。手で入れてください）`, "ok"); return quick; }
     const why = err.code === "lookup-missing" ? "読み取り機能がまだサーバーに入っていません（管理者に連絡してください）" : explainError(err).cause;
     setRowStatus(row, `読み取れませんでした：${why}（手入力で保存できます）`, "ng");
     return null;
