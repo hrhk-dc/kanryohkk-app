@@ -4191,9 +4191,9 @@ function makerApplyCase() {
   makerApplyCase();
 })();
 
-/* ---------- 右スワイプで開いているものを閉じる ---------- */
+/* ---------- 左端から右スワイプで開いているものを閉じる ---------- */
 { let swX = null, swY = null;
-  document.addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; swX = t.clientX; swY = t.clientY; }, { passive: true });
+  document.addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; swX = t.clientX <= 28 ? t.clientX : null; swY = t.clientY; }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (swX === null) return;
     const t = e.changedTouches[0];
