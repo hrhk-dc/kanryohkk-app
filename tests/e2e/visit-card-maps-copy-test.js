@@ -1,4 +1,4 @@
-// 訪問リストのカード：GoogleマップのURLは文字で出さず、「URLをコピー」を担当者名の右に置く（390px）
+// 訪問リストのカード：GoogleマップのURLは文字で出さず、「MapURLをコピー」を担当者名の右に置く（390px）
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -40,7 +40,7 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     await page.click('button.tab[data-tab="visits"]'); await page.waitForTimeout(900);
     const cards = await page.evaluate(() => [...document.querySelectorAll('#visitList .visit-item')].map((c) => {
       const name = [...c.querySelectorAll('.report-items dd')].find((dd) => /DC管理/.test(dd.textContent));
-      const copy = [...c.querySelectorAll('button[data-copy]')].find((b) => b.textContent.trim() === 'URLをコピー');
+      const copy = [...c.querySelectorAll('button[data-copy]')].find((b) => b.textContent.trim() === 'MapURLをコピー');
       const nr = name?.querySelector('span')?.getBoundingClientRect(), cr = copy?.getBoundingClientRect();
       return { text: c.textContent, hasCopy: !!copy, copyVal: copy?.dataset.copy || '', sameRow: !!(nr && cr && Math.abs((nr.top + nr.bottom) / 2 - (cr.top + cr.bottom) / 2) < 12),
         copyRight: cr ? cr.left > (nr?.right || 0) : false, scrollW: document.documentElement.scrollWidth, vw: innerWidth };
@@ -50,18 +50,18 @@ const ok = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra:
     cards.forEach((c, i) => {
       ok(`${i + 1}件目：「GoogleマップのURL」の見出しが出ない`, !c.text.includes('GoogleマップのURL'));
       ok(`${i + 1}件目：URLの文字が出ない`, !c.text.includes('maps.app.goo.gl'));
-      ok(`${i + 1}件目：「URLをコピー」はある`, c.hasCopy && c.copyVal.includes('maps.app.goo.gl'), c.copyVal);
+      ok(`${i + 1}件目：「MapURLをコピー」はある`, c.hasCopy && c.copyVal.includes('maps.app.goo.gl'), c.copyVal);
       ok(`${i + 1}件目：横にはみ出さない`, c.scrollW <= c.vw, `${c.scrollW}/${c.vw}`);
     });
-    ok('担当者名と「URLをコピー」が同じ行で、ボタンが右', a && a.sameRow && a.copyRight, JSON.stringify(a && { sameRow: a.sameRow, copyRight: a.copyRight }));
+    ok('担当者名と「MapURLをコピー」が同じ行で、ボタンが右', a && a.sameRow && a.copyRight, JSON.stringify(a && { sameRow: a.sameRow, copyRight: a.copyRight }));
     const first = page.locator('#visitList .visit-item').first();
     await first.scrollIntoViewIfNeeded();
     await first.screenshot({ path: path.join(SHOTS, 'visit-maps-copy-1.png') });
     await page.locator('#visitList .visit-item').nth(1).screenshot({ path: path.join(SHOTS, 'visit-maps-copy-2.png') });
-    await first.locator('button[data-copy]', { hasText: 'URLをコピー' }).click();
+    await first.locator('button[data-copy]', { hasText: 'MapURLをコピー' }).click();
     await page.waitForTimeout(300);
     const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
-    ok('「URLをコピー」でGoogleマップのURLがコピーされる', clip.includes('maps.app.goo.gl'), clip);
+    ok('「MapURLをコピー」でGoogleマップのURLがコピーされる', clip.includes('maps.app.goo.gl'), clip);
     ok('コンソール・ページのエラーなし', errors.length === 0, errors.join(' | ').slice(0, 300));
   } catch (e) {
     ok('テストが最後まで走った', false, e.message.split('\n')[0]);

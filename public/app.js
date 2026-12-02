@@ -1251,12 +1251,12 @@ const itemsDl = (items) => {
   return filled.length ? `<dl class="report-items">${filled.map((i) => `<dt>${esc(i.label)}</dt><dd>${valueHtml(i)}</dd>`).join("")}</dl>` : "";
 };
 
-/* 訪問カードの項目：GoogleマップのURLは文字では出さず、「URLをコピー」だけを担当者名の行の右に置く
+/* 訪問カードの項目：GoogleマップのURLは文字では出さず、「MapURLをコピー」だけを担当者名の行の右に置く
    （担当者名がないときは、項目の先頭にボタンだけ置く） */
 const visitItemsDl = (items) => {
   const maps = items.find((i) => i.type === "maps" && i.value)?.value || "";
   const shown = items.filter((i) => i.type !== "maps" && i.value);
-  const copy = maps ? `<button class="btn small" type="button" data-copy="${esc(maps)}">URLをコピー</button>` : "";
+  const copy = maps ? `<button class="btn small" type="button" data-copy="${esc(maps)}">MapURLをコピー</button>` : "";
   const hasPerson = shown.some((i) => i.id === "personName");
   if (!shown.length && !copy) return "";
   const rows = shown.map((i) => i.id === "personName" && copy
