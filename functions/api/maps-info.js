@@ -14,6 +14,7 @@ import { quickInfo, parseMapsUrl, pickShop, industryOfLookup, splitNameAndAddres
 import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
 import { osmLevel } from "../../lib/jp-geocode.js";
+import { hoursFromWebsite } from "../../lib/shop-hours.js";
 import { withAddrLines, nearestAddress, detailAddress, gsiReverseTown, hasNumber } from "../../lib/house-number.js";
 
 // 外のサービスを呼ぶときの時間の上限（ミリ秒）。超えたら、その手順はあきらめて次へ進む
@@ -22,6 +23,7 @@ const OVERPASS_MS = 5000;
 const EXPAND_MS = 5000;
 const QUICK_REV_MS = 2500;
 const GSI_MS = 3000;
+const SITE_MS = 4000; // お店のサイトを開いて営業時間を読むとき
 const timedFetch = (ms) => (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
 
 async function handle(req) {
@@ -63,7 +65,7 @@ async function handle(req) {
     // リンクの店名は、住所が混ざっていることがある（検索の形「店名 住所」・「店名, 住所」）。店名と住所に分けて使う
     const parts = splitNameAndAddress(info.name);
     if (info.addressHint && !parts.address) parts.address = info.addressHint; // 検索の形のリンクで、parseMapsUrl が分けておいた住所
-    const out = { name: parts.name, lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", nameGuess: false, nameSource: "", addressGuess: false, addressSource: "", category: "", categoryDetail: "", categoryGuess: false, categoryRaw: "", categorySource: "", phone: "", hours: "", website: "", insta: "" };
+    const out = { name: parts.name, lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", nameGuess: false, nameSource: "", addressGuess: false, addressSource: "", category: "", categoryDetail: "", categoryGuess: false, categoryRaw: "", categorySource: "", phone: "", hours: "", hoursSource: "", website: "", insta: "" };
 
     // 1) 座標がないリンクは、店名・住所から場所を探す（OpenStreetMap の Nominatim）。
     //    探す順（3回まで）：「店名 住所」→ 住所だけ（店は座標の近くから、店名で探す。店名は OpenStreetMap に無いことが多いので、住所が一番確か）
@@ -132,14 +134,23 @@ async function handle(req) {
           out.phone = s.phone || "";
           out.website = s.website || "";
           out.insta = s.insta || "";
-          if (s.hasHours) out.hours = hoursText(s.hours);
+          if (s.hasHours) { out.hours = hoursText(s.hours); out.hoursSource = "OpenStreetMap"; }
         } else {
-          notes.push("営業時間・電話番号は、OpenStreetMap にこの店のデータがありませんでした（手で入れてください）");
+          notes.push("電話番号は、OpenStreetMap にこの店のデータがありませんでした（手で入れてください）");
         }
       } catch { notes.push("店のデータ（OpenStreetMap）を取得できませんでした。時間をおいてもう一度お試しください"); }
     } else {
       notes.push("リンクに場所（座標）がありませんでした");
     }
+
+    // 3b) 営業時間が無く、お店のサイトが分かっているときは、そのサイトを1回だけ開いて営業時間を読む（無料。4秒まで）
+    if (!out.hours && out.website) {
+      try {
+        const h = await cachedSearch({ cache, key: `https://cache.local/shop-hours/v1?u=${encodeURIComponent(out.website)}`, run: () => hoursFromWebsite(out.website, timedFetch(SITE_MS)) }, hits);
+        if (h.data && h.data.hours) { out.hours = h.data.hours; out.hoursSource = h.data.source; }
+      } catch { /* 読めなければ空のまま */ }
+    }
+    if (!out.hours) notes.push("営業時間は見つかりませんでした（分かれば手で入れてください）");
 
     // 4) 店名：リンクの店名（住所を除く）。検索の形は見つけた店の名前。リンクに店名が無いときだけ、25m以内の店から（推定）
     const nm = resolveName({ urlName: info.name, nameFrom: info.nameFrom, shop });
