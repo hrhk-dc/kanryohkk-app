@@ -13,7 +13,7 @@ import { geocodeJpAddress, withArea } from "./jp-geocode.js";
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const POS_KEY = "dc-visit-pos-v2"; // v1 は市の真ん中の位置が混ざっているので使わない
-const SORTS = [["plan", "予定の順"], ["route", "ルート順"]];
+const SORTS = [["route", "ルート順"], ["plan", "予定の順"]];
 // 業種で絞る：全て／飲食（業種が飲食店）／その他（飲食店以外。業種が未入力の店も含む）
 const KINDS = [["all", "全て"], ["food", "飲食"], ["other", "その他"]];
 // 完了報告済みの訪問は、地図（一覧・番号・ピン・件数）に出さない
@@ -197,7 +197,7 @@ function findPos(v, h) {
 
 // ---------- 画面 ----------
 const S = {
-  open: false, ctx: null, sets: [], setKey: "today", kind: "all", pickDate: "", sort: "plan", sel: null, me: null, meWatch: null,
+  open: false, ctx: null, sets: [], setKey: "today", kind: "all", pickDate: "", sort: "route", sel: null, me: null, meWatch: null,
   rows: [], missing: new Set(), sheetOpen: false, map: null, layer: null, meMarker: null, root: null,
   fitted: false, notice: "", resolving: 0, histPushed: false, gen: 0,
 };
@@ -730,7 +730,7 @@ function onPop() { if (S.open) { S.histPushed = false; closeVisitMap(); } }
  */
 export async function openVisitMap(ctx) {
   if (S.open) return;
-  S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "plan"; S.kind = "all"; S.sheetOpen = false;
+  S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "route"; S.kind = "all"; S.sheetOpen = false;
   S.sheetPx = 0; S.sheetMin = 0; S.drag = null; S.noClick = false;
   const init = (ctx.initial && ctx.initial()) || {};
   S.pickDate = init.pickDate || "";
