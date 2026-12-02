@@ -14,6 +14,10 @@ const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const POS_KEY = "dc-visit-pos-v2"; // v1 は市の真ん中の位置が混ざっているので使わない
 const SORTS = [["plan", "予定の順"], ["route", "ルート順"]];
+// 業種で絞る：全て／飲食（業種が飲食店）／その他（飲食店以外。業種が未入力の店も含む）
+const KINDS = [["all", "全て"], ["food", "飲食"], ["other", "その他"]];
+const isFood = (v, h) => (h.industryOf ? h.industryOf(v) : "") === "飲食店";
+const kindOk = (k, v, h) => k === "all" || (k === "food" ? isFood(v, h) : !isFood(v, h));
 const IC = {
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   locate: '<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/>',
@@ -190,7 +194,7 @@ function findPos(v, h) {
 
 // ---------- 画面 ----------
 const S = {
-  open: false, ctx: null, sets: [], setKey: "today", pickDate: "", sort: "plan", sel: null, me: null, meWatch: null,
+  open: false, ctx: null, sets: [], setKey: "today", kind: "all", pickDate: "", sort: "plan", sel: null, me: null, meWatch: null,
   rows: [], missing: new Set(), sheetOpen: false, map: null, layer: null, meMarker: null, root: null,
   fitted: false, notice: "", resolving: 0, histPushed: false, gen: 0,
 };
@@ -211,6 +215,7 @@ function buildDom() {
         <label class="vm-chip vm-pick hidden" id="vmPick" aria-label="日付を選ぶ">${ic("cal")}<span id="vmPickTx"></span><input type="date" class="vm-date-in" id="vmPickIn"></label>
       </div>
       <div class="seg vm-sets" id="vmSets"></div>
+      <div class="seg vm-kinds" id="vmKinds"></div>
     </header>
     <button type="button" class="vm-miss-chip hidden" id="vmMissChip" data-vm="miss"></button>
     <div class="vm-fabs" id="vmFabs">
@@ -305,6 +310,8 @@ function render() {
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   $("#vmTitle").textContent = set ? set.title : "";
   $("#vmSub").textContent = set ? `${set.sub ? set.sub + "・" : ""}${S.rows.length}件` : "";
+  const all = set ? set.list : [];
+  $("#vmKinds").innerHTML = KINDS.map(([k, t]) => `<button type="button" class="seg-btn${k === S.kind ? " active" : ""}" data-vm-kind="${k}">${t} <span class="vm-cnt">${all.filter((v) => kindOk(k, v, h)).length}</span></button>`).join("");
   $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)}${s.pick && s.key !== S.setKey ? "" : ` <span class="vm-cnt">${s.list.length}</span>`}</button>`).join("");
   // 「日付」のときだけ、題名の右に日付を選ぶボタン（中身は作り直さず、開いている日付の画面を閉じない）
   const pk = $("#vmPick"), pin = $("#vmPickIn");
@@ -489,7 +496,7 @@ function select(id, pan) {
 
 function onClick(e) {
   if (e.target.matches && e.target.matches(".vm-date-in")) { try { e.target.showPicker && e.target.showPicker(); } catch { /* 端末の標準のまま */ } return; }
-  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit]");
+  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-kind],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit]");
   if (!t) return;
   if (t.dataset.vmTime) { editTime(t.dataset.vmTime); return; }
   if (t.dataset.vmEdit) {
@@ -503,6 +510,11 @@ function onClick(e) {
     if (k !== S.setKey) { S.setKey = k; S.sel = null; S.fitted = false; loadRows(); render(); }
     // 「日付」を押したら、そのまま日付を選ぶ画面を開く
     if (curSet()?.pick) { const pin = $("#vmPickIn"); try { pin && pin.showPicker && pin.showPicker(); } catch { /* 右上の日付ボタンから選べる */ } }
+    return;
+  }
+  if (t.dataset.vmKind) {
+    const k = t.dataset.vmKind;
+    if (k !== S.kind) { S.kind = k; S.sel = null; S.fitted = false; loadRows(); render(); }
     return;
   }
   if (t.dataset.vmSort) { setSort(t.dataset.vmSort); return; }
@@ -595,7 +607,7 @@ function loadRows() {
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   if (set) S.setKey = set.key;
   if (set && set.pick && set.date) S.pickDate = set.date;
-  const list = set ? set.list : [];
+  const list = (set ? set.list : []).filter((v) => kindOk(S.kind, v, h));
   const old = new Map(S.rows.map((r) => [r.v.id, r]));
   S.rows = list.map((v) => {
     const prev = old.get(v.id);
@@ -643,7 +655,7 @@ function onPop() { if (S.open) { S.histPushed = false; closeVisitMap(); } }
  */
 export async function openVisitMap(ctx) {
   if (S.open) return;
-  S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "plan"; S.sheetOpen = false;
+  S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "plan"; S.kind = "all"; S.sheetOpen = false;
   const init = (ctx.initial && ctx.initial()) || {};
   S.pickDate = init.pickDate || "";
   const sets = ctx.sets({ pickDate: S.pickDate });
