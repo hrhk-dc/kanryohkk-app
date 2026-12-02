@@ -50,7 +50,7 @@ export async function onRequestPost({ request }) {
     };
     const pause = (ms) => (lastMiss ? new Promise((res) => setTimeout(res, ms)) : Promise.resolve());
     try {
-      const { data: hit } = await cachedSearch({ cache, key: keyOf("addr-v1", [q]), run: () => geocodeJpAddress(q, { cached, pause }) });
+      const { data: hit } = await cachedSearch({ cache, key: keyOf("addr-v2", [q]), run: () => geocodeJpAddress(q, { cached, pause }) });
       if (!hit) return json({ ok: false, level: "", error: "住所から場所が見つかりませんでした" }, 404);
       return json({ ok: true, lat: hit.lat, lng: hit.lng, level: hit.level, label: hit.label, src: hit.src });
     } catch (e) {
