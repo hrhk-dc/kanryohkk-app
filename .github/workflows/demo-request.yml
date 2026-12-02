@@ -1,0 +1,124 @@
+# 訪問リストの保存イベント（repository dispatch: demo-request）で、デモサイトを即時に自動作成する
+name: demo-request
+
+on:
+  repository_dispatch:
+    types: [demo-request]
+
+# 同じ案件の二重実行を防ぐ（実行中のものは止めず、後から来た依頼は順番待ち）
+concurrency:
+  group: demo-${{ github.event.client_payload.caseNo }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  APP_ORIGIN: https://kanryouhoukoku-kanri.pages.dev
+  DEMO_SITE_ORIGIN: https://dc-demo-sites.pages.dev
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CASE_NO: ${{ github.event.client_payload.caseNo }}
+      MAPS_URL: ${{ github.event.client_payload.mapsUrl }}
+      SHOP_NAME: ${{ github.event.client_payload.shopName }}
+      CATEGORY: ${{ github.event.client_payload.category }}
+      VISIT_DATE: ${{ github.event.client_payload.visitDate }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: 入力を検査する
+        run: |
+          [[ "$CASE_NO" =~ ^([A-Z]{1,3}[0-9]{3}|DC-?[0-9]+)$ ]] || { echo "案件番号の形式が不正です"; exit 1; }
+          [[ "$MAPS_URL" =~ ^https://(maps\.app\.goo\.gl|goo\.gl|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)/[^[:space:]\"\'\<\>]*$ ]] || { echo "マップのURLの形式が不正です"; exit 1; }
+          [[ "$VISIT_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || echo "VISIT_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 状態を「作成中」にする
+        env:
+          INTEGRATION_TOKEN: ${{ secrets.INTEGRATION_TOKEN }}
+        run: scripts/demo-status.sh "$CASE_NO" running "$RUN_URL"
+
+      - name: デモ置き場を取得する
+        uses: actions/checkout@v4
+        with:
+          repository: hrhk-dc/dc-demo-lp
+          token: ${{ secrets.DEMO_LP_TOKEN }}
+          path: demo-lp-repo
+          persist-credentials: false
+
+      - name: Claude Code でデモサイトを作る
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # 標準は Sonnet。Opus は使わない。1回の暴走を防ぐため回数にも上限を置く
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 40
+            --allowedTools "Read,Write,Edit,Glob,Grep,WebFetch,Bash(python3:*),Bash(sh:*),Bash(ls:*),Bash(mkdir:*),Bash(curl:*)"
+          prompt: |
+            .claude/skills/demo-site-auto/SKILL.md の手順に従って、デモサイトを1件作ってください。
+            案件番号: ${{ env.CASE_NO }}
+            訪問日: ${{ env.VISIT_DATE }}
+            GoogleマップのURL: ${{ env.MAPS_URL }}
+            店舗名（分かれば）: ${{ env.SHOP_NAME }}
+            業種: ${{ env.CATEGORY }}
+            作業用のフォルダは demo-lp-repo です。git の commit と push、秘密情報の取り扱いはしないでください（この後の手順で行います）。
+
+      - name: 結果を確認する
+        run: |
+          test -s /tmp/demo-result.json || { echo "結果ファイル /tmp/demo-result.json がありません"; exit 1; }
+          slug=$(jq -r '.slug' /tmp/demo-result.json)
+          [[ "$slug" =~ ^[a-z0-9-]{3,60}$ ]] || { echo "slug の形式が不正です"; exit 1; }
+          test -s "demo-lp-repo/demo-lp/$VISIT_DATE/$slug/index.html" || { echo "index.html がありません"; exit 1; }
+          if ! jq -e '.ok == true' /tmp/demo-result.json >/dev/null; then
+            echo "作成を見送りました: $(jq -r '.reason // "理由なし"' /tmp/demo-result.json)"; exit 1
+          fi
+          echo "SLUG=$slug" >> "$GITHUB_ENV"
+
+      - name: 公開する（main に push すると Cloudflare Pages が自動公開）
+        env:
+          DEMO_LP_TOKEN: ${{ secrets.DEMO_LP_TOKEN }}
+        run: |
+          cd demo-lp-repo
+          git config user.name "dc-demo-bot"
+          git config user.email "dc-demo-bot@users.noreply.github.com"
+          find tools -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+          git add "demo-lp/$VISIT_DATE/$SLUG"
+          [ -f tools/build_index.py ] && python3 tools/build_index.py && git add -A demo-lp index.html 2>/dev/null || true
+          git commit -m "デモ作成 $CASE_NO $SHOP_NAME"
+          git remote set-url origin "https://x-access-token:${DEMO_LP_TOKEN}@github.com/hrhk-dc/dc-demo-lp.git"
+          for i in 1 2 3; do
+            git fetch origin main && git rebase origin/main && git push origin HEAD:main && break
+            sleep $((i * 5))
+          done
+
+      - name: 公開URLが開くまで待つ
+        run: |
+          url="$DEMO_SITE_ORIGIN/demo-lp/$VISIT_DATE/$SLUG/"
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+            [ "$code" = "200" ] && { echo "DEMO_URL=$url" >> "$GITHUB_ENV"; exit 0; }
+            sleep 30
+          done
+          echo "5分たっても公開URLが開きません（Cloudflare Pages の Deployments を確認してください）"; exit 1
+
+      - name: アプリにURLを書き戻す
+        env:
+          INTEGRATION_TOKEN: ${{ secrets.INTEGRATION_TOKEN }}
+        run: |
+          body=$(jq -n --arg c "$CASE_NO" --arg u "$DEMO_URL" --arg m "$MAPS_URL" --arg t "$INTEGRATION_TOKEN" '{caseNo:$c,url:$u,mapsUrl:$m,token:$t}')
+          res=$(curl -sS -X POST "$APP_ORIGIN/api/demo-url" -H "Content-Type: application/json" --data-binary @- <<<"$body")
+          echo "$res" | jq -e '.ok == true' >/dev/null || { echo "書き戻しに失敗しました"; exit 1; }
+          echo "書き戻しました: $CASE_NO"
+
+      - name: 失敗を書き戻す
+        if: failure() || cancelled()
+        env:
+          INTEGRATION_TOKEN: ${{ secrets.INTEGRATION_TOKEN }}
+        run: scripts/demo-status.sh "$CASE_NO" failed "$RUN_URL" "ログを確認してください" || true

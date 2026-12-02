@@ -51,7 +51,7 @@ export async function onRequestGet({ request, env }) {
     let cursor;
     do {
       const page = await env.DEMO_URLS.list({ cursor });
-      await Promise.all(page.keys.filter(({ name }) => !name.startsWith("queue:")).map(async ({ name }) => {
+      await Promise.all(page.keys.filter(({ name }) => !name.startsWith("queue:") && !name.startsWith("status:")).map(async ({ name }) => {
         const v = await env.DEMO_URLS.get(name, "json");
         if (v?.url) items[name] = v;
       }));
@@ -81,6 +81,7 @@ export async function onRequestPost({ request, env }) {
     const mapsUrl = /^https:\/\/[^\s"'<>]+$/.test(String(body.mapsUrl || "")) ? String(body.mapsUrl) : undefined;
     await env.DEMO_URLS.put(caseNo, JSON.stringify({ url, mapsUrl, at: new Date().toISOString() }));
     await env.DEMO_URLS.delete("queue:" + caseNo); // 依頼の待ち行列から外す
+    await env.DEMO_URLS.put("status:" + caseNo, JSON.stringify({ state: "done", mapsUrl, at: new Date().toISOString() }));
     return json(200, { ok: true, caseNo, url, message: `案件 ${caseNo} にデモサイトURLを登録しました` });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });

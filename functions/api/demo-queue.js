@@ -5,6 +5,7 @@
 //   { "items": [ { "caseNo": "A020", "visitDate": "2026-11-06", "mapsUrl": "https://maps.app.goo.gl/...", "shopName": "…", ... } ] }
 // 依頼を受け取る（Claude Codeから・合言葉が必要）：
 //   GET  /api/demo-queue  X-Integration-Token: <合言葉>
+// 保存と同時に GitHub Actions（demo-request）を起動する。必要な環境変数：GITHUB_DISPATCH_TOKEN（このリポジトリの Contents 書き込み権限だけの細粒度トークン）
 // 作り終えたら /api/demo-url にURLを登録すると、その案件の依頼は自動で消える。
 // 取り消し：DELETE /api/demo-queue?caseNo=A020  X-Integration-Token: <合言葉>
 //
@@ -25,6 +26,26 @@ function tokenOk(request, env) {
   return TOKEN && got && sameText(got, TOKEN);
 }
 
+// GitHub の repository dispatch（イベント名 demo-request）を送る。トークンはサーバー側の環境変数だけに置く
+async function dispatchDemo(env, payload) {
+  const token = String(env.GITHUB_DISPATCH_TOKEN || "").trim();
+  if (!token) return { ok: false, reason: "no-token" };
+  const repo = String(env.GITHUB_REPO || "hrhk-dc/kanryouhoukoku-kanri").trim();
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json", "User-Agent": "dc-report-app"
+      },
+      body: JSON.stringify({ event_type: "demo-request", client_payload: payload })
+    });
+    return r.status === 204 ? { ok: true } : { ok: false, reason: "GitHubへの依頼が失敗しました（" + r.status + "）" };
+  } catch {
+    return { ok: false, reason: "GitHubに接続できませんでした" };
+  }
+}
+
 export async function onRequestPost({ request, env }) {
   try {
     if (!env.DEMO_URLS) return json(503, { ok: false, error: "保存場所（KV：DEMO_URLS）が紐付けられていません" });
@@ -34,6 +55,7 @@ export async function onRequestPost({ request, env }) {
     try { body = await request.json(); } catch { return json(400, { ok: false, error: "JSONの形式が正しくありません" }); }
     const list = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
     const queued = [];
+    const dispatched = [];
     for (const it of list) {
       const caseNo = String(it.caseNo || "").trim().toUpperCase();
       const mapsUrl = String(it.mapsUrl || "").trim();
@@ -47,8 +69,20 @@ export async function onRequestPost({ request, env }) {
         caseNo, mapsUrl, visitDate: String(it.visitDate || "").slice(0, 10), info, at: new Date().toISOString()
       }));
       queued.push(caseNo);
+      // 保存イベントを起点に、GitHub Actions を即時に起動する（トークンが未設定なら従来の受け取り待ちのまま）
+      const prev = await env.DEMO_URLS.get("status:" + caseNo, "json");
+      const busy = prev && (prev.state === "waiting" || prev.state === "running") && prev.mapsUrl === mapsUrl
+        && Date.now() - Date.parse(prev.at) < 30 * 60 * 1000;
+      if (busy) continue;
+      const sent = await dispatchDemo(env, { caseNo, mapsUrl, shopName: info.shopName || "", category: info.category || "", visitDate: String(it.visitDate || "").slice(0, 10) });
+      if (sent.ok) {
+        await env.DEMO_URLS.put("status:" + caseNo, JSON.stringify({ state: "waiting", mapsUrl, at: new Date().toISOString() }));
+        dispatched.push(caseNo);
+      } else if (sent.reason !== "no-token") {
+        await env.DEMO_URLS.put("status:" + caseNo, JSON.stringify({ state: "failed", mapsUrl, message: sent.reason, at: new Date().toISOString() }));
+      }
     }
-    return json(200, { ok: true, queued });
+    return json(200, { ok: true, queued, dispatched });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });
   }

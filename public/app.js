@@ -2420,6 +2420,7 @@ function renderVisitList() {
       ${hoursHtml}
       <div class="btn-row visit-status">${st.html}
         ${st.done ? "" : `<button class="btn small primary" type="button" data-report-visit="${esc(v.id)}">この訪問を報告する</button>`}
+        ${demoStatusHtml(v)}
         ${v.demoUrl ? `<a class="btn small demo-open pill-plate" href="${esc(v.demoUrl)}" target="_blank" rel="noopener">デモサイトを開く</a><button class="btn small pill-plate" type="button" data-copy="${esc(v.demoUrl)}">デモURLをコピー</button>` : ""}
       </div>
       ${visitItemsDl(main)}
@@ -3576,11 +3577,22 @@ async function queueDemos(list) {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
       body: JSON.stringify({ items })
     });
+    loadDemoUrls();
   } catch (e) { console.warn("デモ作成の依頼に失敗しました", e); }
 }
 
 let demoUrls = {};
+let demoStatus = {};
 let demoTimer = null;
+const DEMO_STATE_LABEL = { waiting: ["wait", "デモ待機中"], running: ["wait", "デモ作成中"], done: ["ok", "デモ完了"], failed: ["ng", "デモ作成失敗"] };
+// 訪問リストのカードに出す、デモ作成の状態（URLができている案件は「デモサイトを開く」だけにする）
+function demoStatusHtml(v) {
+  const d = v.caseNo && demoStatus[String(v.caseNo).toUpperCase()];
+  if (!d || v.demoUrl || !DEMO_STATE_LABEL[d.state] || d.state === "done") return "";
+  const [cls, label] = DEMO_STATE_LABEL[d.state];
+  const log = d.state === "failed" && d.logUrl ? `<a class="btn small pill-plate" href="${esc(d.logUrl)}" target="_blank" rel="noopener">ログを見る</a>` : "";
+  return `<span class="badge ${cls}" title="${esc(d.message || "")}">${label}</span>${log}`;
+}
 function applyDemoUrls() {
   visits.forEach((v) => {
     const d = v.caseNo && demoUrls[String(v.caseNo).toUpperCase()];
@@ -3595,14 +3607,19 @@ async function loadDemoUrls() {
   try {
     const t = await currentUser.getIdToken();
     const r = await fetch("/api/demo-url", { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" });
+    const rs = await fetch("/api/demo-status", { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" }).catch(() => null);
     if (r.ok) {
       const j = await r.json();
-      const before = JSON.stringify(demoUrls);
+      const js = rs && rs.ok ? await rs.json().catch(() => ({})) : {};
+      const before = JSON.stringify([demoUrls, demoStatus]);
       demoUrls = j.items || {};
-      if (JSON.stringify(demoUrls) !== before) { applyDemoUrls(); renderList(); renderVisitList(); renderAllExtras(); }
+      if (rs && rs.ok) demoStatus = js.items || {};
+      if (JSON.stringify([demoUrls, demoStatus]) !== before) { applyDemoUrls(); renderList(); renderVisitList(); renderAllExtras(); }
     }
   } catch { /* 取得できなくてもアプリは使える */ }
-  demoTimer = setTimeout(loadDemoUrls, 5 * 60 * 1000); // 5分ごとに確認
+  // 定期確認はしない。作成中・待機中の案件があるときだけ短い間隔で状態を見に行く
+  const pending = Object.values(demoStatus).some((x) => x && (x.state === "waiting" || x.state === "running") && Date.now() - Date.parse(x.at) < 30 * 60 * 1000);
+  if (pending) demoTimer = setTimeout(loadDemoUrls, 20 * 1000);
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && dataLoaded) loadDemoUrls(); });
 
