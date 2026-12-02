@@ -29,6 +29,7 @@ export const PAY_METHODS = { transfer: "口座振替", card: "クレジットカ
 export const TERMS = { normal: "通常（契約日から3か月間は解約不可）", year: "1年間" };
 
 export const APPLICANT_FIELDS = [
+  ["caseNo", "案件番号", false],
   ["storeName", "店舗名（屋号）", true],
   ["corpName", "法人名（法人の場合）", false],
   ["repName", "代表者氏名", true],
