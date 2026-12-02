@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>MISERU+ 契約</title>
+<meta name="theme-color" content="#0b0d12">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MISERU+契約">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="contract.css">
+</head>
+<body>
+<header class="topbar no-print">
+  <a class="brand" href="#/"><span class="brand-dot"></span>MISERU+ 契約</a>
+  <div class="top-right">
+    <span id="who" class="who"></span>
+    <button id="logoutBtn" class="pill small hidden" type="button">ログアウト</button>
+  </div>
+</header>
+
+<main id="view" class="wrap"><div class="card muted">読み込んでいます…</div></main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+<script type="module" src="app.js"></script>
+<button type="button" id="backToMaterials" style="position:fixed;top:64px;left:10px;z-index:60;background:rgba(11,13,18,.88);color:#fff;border:1px solid rgba(255,255,255,.28);padding:8px 14px;border-radius:999px;font-size:13px;cursor:pointer;backdrop-filter:blur(6px)">← 資料一覧</button>
+<script>document.getElementById("backToMaterials").addEventListener("click",function(){try{localStorage.setItem("dcOpenTab","materials")}catch(e){}location.href="/"})</script>
+</body>
+</html>
