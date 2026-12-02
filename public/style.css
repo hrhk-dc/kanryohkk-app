@@ -2049,3 +2049,12 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .later-plan .btn-row { margin: 0; }
 .later-hint { margin: 8px 0 0; font-size: 12px; }
 @media (max-width: 420px) { #mainNav.tabs { padding: 0 22px; } #mainNav .tab { font-size: 9.5px; letter-spacing: -.02em; } }
+
+/* カードのメモ：3行で切り、タップで全文（改行はそのまま） */
+.card-memo {
+  display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; padding: 7px 10px; border-radius: 12px;
+  font-size: 13px; line-height: 1.5; color: var(--sub); background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+}
+.card-memo .ic { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+.card-memo span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card-memo.open span { display: block; -webkit-line-clamp: unset; overflow: visible; }
