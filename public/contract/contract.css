@@ -1,0 +1,50 @@
+/* 契約書の見た目（白い紙。印刷・PDF保存でもそのまま使う） */
+.ct-paper {
+  background: #fff; color: #1a1a1a;
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif;
+  font-size: 14px; line-height: 1.75; letter-spacing: .01em;
+  padding: 28px 22px 36px; border-radius: 16px; max-width: 860px; margin: 0 auto;
+  word-break: break-word; line-break: strict;
+}
+.ct-paper h1 { font-size: 19px; line-height: 1.45; text-align: center; margin: 0 0 6px; font-weight: 700; }
+.ct-paper h2 { font-size: 17px; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #1a1a1a; }
+.ct-paper h3 { font-size: 15px; margin: 20px 0 6px; padding-left: 8px; border-left: 4px solid #333; }
+.ct-paper p { margin: 6px 0; }
+.ct-paper ul, .ct-paper ol { margin: 6px 0; padding-left: 1.5em; }
+.ct-paper li { margin: 3px 0; }
+.ct-docno { text-align: center; font-size: 12px; color: #555; }
+.ct-table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 13.5px; }
+.ct-table th, .ct-table td { border: 1px solid #9a9a9a; padding: 7px 9px; vertical-align: top; text-align: left; }
+.ct-table th { background: #f2f2f2; font-weight: 600; }
+.ct-kv th { width: 34%; }
+.ct-kv .ct-th2 { width: auto; }
+.ct-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ct-plans { min-width: 680px; font-size: 12.5px; }
+.ct-plans .ct-mark { width: 30px; text-align: center; font-weight: 700; font-size: 16px; }
+.ct-plans .ct-pname { white-space: nowrap; font-weight: 600; }
+.ct-plans .ct-num { white-space: nowrap; }
+.ct-plans tr.ct-sel td { background: #fff7d6; }
+.ct-blank { display: inline-block; min-width: 8em; border-bottom: 1px dotted #999; }
+.ct-cooling { border: 2px solid #c00; padding: 10px 14px; border-radius: 6px; }
+.ct-cooling p { margin: 5px 0; }
+.ct-sig { border: 1px solid #9a9a9a; border-radius: 6px; padding: 12px 14px; margin: 12px 0; }
+.ct-sig-label { font-weight: 600; }
+.ct-sig-img { display: block; max-width: 320px; width: 100%; height: auto; margin: 6px 0; border-bottom: 1px solid #ccc; }
+.ct-sig-empty { color: #888; padding: 18px 0; }
+.ct-sig-name, .ct-sig-meta { font-size: 13px; }
+.ct-seller { margin: 14px 0 6px; padding: 10px 14px; background: #f7f7f7; border-radius: 6px; font-size: 13px; line-height: 1.7; }
+.ct-seller div:first-child { font-weight: 700; }
+.ct-proof { margin-top: 28px; padding: 12px 14px; border: 1px dashed #777; border-radius: 6px; font-size: 12px; color: #333; }
+.ct-proof div:first-child { font-weight: 700; }
+.ct-hash { word-break: break-all; font-family: ui-monospace, Menlo, monospace; }
+
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  html, body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .ct-paper { padding: 0; border-radius: 0; max-width: none; font-size: 10.5pt; }
+  .ct-plans { min-width: 0; font-size: 9pt; }
+  .ct-scroll { overflow: visible; }
+  .ct-table tr, .ct-sig, .ct-cooling, .ct-proof { break-inside: avoid; }
+  .ct-plans tr.ct-sel td { background: #fff7d6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

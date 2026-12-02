@@ -1,0 +1,39 @@
+/* お客様が開く署名ページ（明るい画面。契約書は contract.css の白い紙） */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #f3f4f6; color: #1a1a1a; -webkit-text-size-adjust: 100%; }
+body { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; }
+.sg-top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 16px; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); border-bottom: 1px solid #e3e3e3; }
+.sg-brand { font-weight: 700; font-size: 15px; }
+.sg-by { font-size: 12px; color: #666; }
+.sg-main { max-width: 900px; margin: 0 auto; padding: 14px 10px 120px; }
+.sg-msg { background: #fff; border-radius: 14px; padding: 22px 18px; margin: 14px 0; line-height: 1.8; }
+.sg-msg h2 { margin: 0 0 6px; font-size: 18px; }
+.sg-steps { background: #fff; border-radius: 14px; padding: 14px 18px; margin: 0 0 14px; line-height: 1.8; font-size: 14px; }
+.sg-steps ol { margin: 4px 0 0; padding-left: 1.4em; }
+.sg-card { background: #fff; border-radius: 16px; padding: 18px; margin: 16px 0; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.sg-card h2 { font-size: 17px; margin: 0 0 4px; }
+.sg-card .sg-sub { font-size: 13px; color: #555; margin: 0 0 12px; line-height: 1.7; }
+.sg-field { display: block; margin: 12px 0; }
+.sg-field span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.sg-field span em { font-style: normal; color: #c0392b; font-weight: 600; margin-left: 4px; font-size: 12px; }
+.sg-field input { width: 100%; font-size: 16px; padding: 11px 12px; border: 1px solid #c9c9c9; border-radius: 10px; background: #fff; color: #111; }
+.sg-field input:focus { outline: 2px solid #2f6fec; border-color: #2f6fec; }
+.sg-check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; padding: 12px; border: 1px solid #ddd; border-radius: 12px; line-height: 1.7; font-size: 14px; }
+.sg-check input { width: 22px; height: 22px; flex: 0 0 auto; margin-top: 2px; }
+.sg-pad-wrap { position: relative; border: 1.5px dashed #999; border-radius: 12px; background: #fcfcfc; touch-action: none; }
+.sg-pad { display: block; width: 100%; height: 190px; border-radius: 12px; cursor: crosshair; }
+.sg-pad-hint { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #aaa; pointer-events: none; font-size: 14px; }
+.sg-row { display: flex; gap: 10px; justify-content: space-between; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.sg-btn { appearance: none; border: 0; border-radius: 999px; padding: 13px 22px; font-size: 16px; font-weight: 700; cursor: pointer; }
+.sg-btn.primary { background: #1f5eff; color: #fff; width: 100%; }
+.sg-btn.primary:disabled { background: #a9b8dc; cursor: not-allowed; }
+.sg-btn.ghost { background: #eceff3; color: #222; font-size: 14px; padding: 9px 16px; font-weight: 600; }
+.sg-err { color: #c0392b; font-size: 14px; margin: 8px 0 0; min-height: 1em; }
+.sg-done { border: 2px solid #2e9d5b; }
+.sg-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.sg-jump { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid #e3e3e3; z-index: 6; }
+.sg-jump .sg-btn { width: 100%; }
+@media print { .sg-main { padding: 0; } }
+.sg-savebar { position: sticky; bottom: 0; z-index: 6; margin-top: 14px; padding: 10px 4px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96);  border-top: 1px solid #e3e3e3; }
+.sg-savebar .sg-btn { width: 100%; }
