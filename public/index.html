@@ -70,6 +70,7 @@
       <!-- ゴミ箱：削除した訪問先・完了報告を7日間残し、ここから元に戻せる（メンバーだけ。マップリストからも開ける） -->
       <button class="menu-item hidden" type="button" data-menu-tab="trash" id="menuTrash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v6M13.8 10.5v6"/></svg><span>ゴミ箱</span><span id="trashCount" class="menu-count hidden"></span></button>
       <button class="menu-item dc-only-menu" type="button" data-menu-tab="about"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/></svg><span>このアプリについて</span></button>
+      <button class="menu-item" type="button" data-menu-tab="docs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h8L19 7.5V20a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 20V5A1.5 1.5 0 016.5 3.5z"/><path d="M14.5 3.5v4.5H19M8.5 12h7M8.5 15.5h7"/></svg><span>請求書・領収書</span></button>
       <button id="copyAppLink" class="menu-item" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg><span>リンクをコピー</span></button>
       <button id="myNameLabel" class="menu-item" type="button" title="自分の名前（担当者名の自動入力）"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></svg><span>名前を設定</span></button>
       <button id="logoutBtn" class="menu-item hidden" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5h3.5a2 2 0 012 2v11a2 2 0 01-2 2H14M10 16l4-4-4-4M14 12H4"/></svg><span>ログアウト</span></button>
@@ -513,6 +514,14 @@
           <li><b>使えない・許可待ちと出る</b>：管理者に「利用を申請」してください。許可されると使えるようになります。</li>
         </ul>
         <p class="hint">タブは画面の下のバーで切り替えます。右上の三本線（≡）には、集計・管理（管理者のみ）、このアプリの説明・リンクのコピー・名前の設定・ログアウトがあります。</p>
+      </div>
+    </div>
+    <div id="tab-docs" class="tab-panel hidden">
+      <div class="card">
+        <h2>請求書・領収書メーカー</h2>
+        <p class="hint">請求書と領収書をその場で書き込んで作れます。金額を入れると税抜・消費税は自動で入ります。</p>
+        <iframe id="docsFrame" title="請求書・領収書メーカー" style="width:100%;height:75vh;border:none;border-radius:12px;background:#fff" loading="lazy"></iframe>
+        <div class="btn-row"><a class="btn small" href="https://dc-docs-hrhk.hrhk.workers.dev/" target="_blank" rel="noopener">大きな画面で開く</a></div>
       </div>
     </div>
   </section>

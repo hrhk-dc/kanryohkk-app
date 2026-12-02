@@ -778,7 +778,7 @@ document.addEventListener("change", async (e) => {
 /* ---------- タブ ---------- */
 /* 予定などの「報告する」から開いた報告は、保存したら元の画面（予定など）に戻す。報告一覧には飛ばない */
 let reportReturnTab = null;
-const TAB_NAMES = ["today", "later", "list", "form", "visits", "stats", "admin", "about", "trash"];
+const TAB_NAMES = ["today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs"];
 const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
 function showTab(name) {
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
@@ -789,6 +789,7 @@ function showTab(name) {
   if (name === "later") renderLater();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
   if (name === "stats") renderStats();
+  if (name === "docs") { const f = document.getElementById("docsFrame"); if (f && !f.src) f.src = "https://dc-docs-hrhk.hrhk.workers.dev/"; }
   window.scrollTo(0, 0);
   document.querySelector(".tabs")?.classList.remove("hide");
   layoutNav(true);
@@ -3238,7 +3239,7 @@ $("#exportVisits").addEventListener("click", () => {
 
 /* ---------- 集計（管理者のみ） ---------- */
 const monthOf = (s) => (s || "").slice(0, 7);
-const reportDay = (r) => (r.createdAt?.toDate ? ymd(r.createdAt.toDate()) : today());
+const statsDay = (r) => (r.createdAt?.toDate ? ymd(r.createdAt.toDate()) : today());
 const addDays = (d, n) => { const x = new Date(`${d}T00:00:00`); x.setDate(x.getDate() + n); return ymd(x); };
 const weekStart = (d) => { const x = new Date(`${d}T00:00:00`); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); }; // 月曜はじまり
 const lastOfMonth = (m) => { const [y, mo] = m.split("-").map(Number); return ymd(new Date(y, mo, 0)); };
@@ -3273,7 +3274,7 @@ function syncStatsInputs() {
   if (unit === "month") $("#statsMonthIn").value = monthOf(d);
   if (unit === "year") {
     const thisY = Number(today().slice(0, 4));
-    const years = new Set([thisY, Number(d.slice(0, 4)), ...visits.map((v) => Number((v.visitDate || "").slice(0, 4))), ...reports.map((r) => Number(reportDay(r).slice(0, 4)))].filter(Boolean));
+    const years = new Set([thisY, Number(d.slice(0, 4)), ...visits.map((v) => Number((v.visitDate || "").slice(0, 4))), ...reports.map((r) => Number(statsDay(r).slice(0, 4)))].filter(Boolean));
     $("#statsYear").innerHTML = [...years].sort((x, y) => y - x).map((y) => `<option value="${y}">${y}年</option>`).join("");
     $("#statsYear").value = d.slice(0, 4);
   }
@@ -3358,13 +3359,13 @@ function renderDaily() {
   const end = dailyEnd || t, start = addDays(end, -6);
   const days = Array.from({ length: 7 }, (_, i) => addDays(end, -i)); // 新しい日が上
   const dvs = visits.filter((v) => v.visitDate && v.visitDate >= start && v.visitDate <= end);
-  const drs = reports.filter((r) => { const d = reportDay(r); return d >= start && d <= end; });
+  const drs = reports.filter((r) => { const d = statsDay(r); return d >= start && d <= end; });
   const range = { from: start, to: end, text: `${slashDate(start)} 〜 ${slashDate(end)}` };
   const { results, cnt } = dailyNumbers(start, end, dvs, drs);
 
   // 年・日付の選択（年を選ぶと、その年の日付だけが選べる）
   const thisY = Number(t.slice(0, 4));
-  const minY = Math.min(thisY, ...visits.map((v) => Number((v.visitDate || "").slice(0, 4))).filter(Boolean), ...reports.map((r) => Number(reportDay(r).slice(0, 4))).filter(Boolean));
+  const minY = Math.min(thisY, ...visits.map((v) => Number((v.visitDate || "").slice(0, 4))).filter(Boolean), ...reports.map((r) => Number(statsDay(r).slice(0, 4))).filter(Boolean));
   const selY = Number(end.slice(0, 4));
   const ySel = $("#dailyYear"), dSel = $("#dailyDate");
   if (ySel && dSel) {
@@ -3381,7 +3382,7 @@ function renderDaily() {
   box.innerHTML = `<div class="stat-table daily" style="--cols:${results.length + 2}">
     <div class="st-head"><span>日付</span><span>訪問</span><span>報告</span>${results.map((k) => `<span>${esc(k)}</span>`).join("")}</div>` +
     days.map((d) => {
-      const dv = dvs.filter((v) => v.visitDate === d), dr = drs.filter((r) => reportDay(r) === d), c = cnt(dr);
+      const dv = dvs.filter((v) => v.visitDate === d), dr = drs.filter((r) => statsDay(r) === d), c = cnt(dr);
       return `<div class="st-row"><span class="st-key">${esc(slashDate(d))}</span><span>${dv.length}</span><span>${dr.length}</span>${results.map((k) => `<span${k === "成約" ? ' class="st-won"' : ""}>${c[k] || 0}</span>`).join("")}</div>`;
     }).join("") + "</div>";
   lastDaily = dailyText(range, dvs, drs);
@@ -3405,7 +3406,7 @@ function renderStats() {
   $("#statsRangeText").textContent = range.text;
   const inP = (d) => !!d && d >= range.from && d <= range.to;
   const vs = visits.filter((v) => inP(v.visitDate));
-  const rs = reports.filter((r) => inP(reportDay(r)));
+  const rs = reports.filter((r) => inP(statsDay(r)));
   const won = (r) => itemVal(r.items, "result") === "成約";
   const group = (keyV, keyR) => {
     const m = {};
@@ -3436,7 +3437,7 @@ function renderStats() {
   const tr = {};
   const T = (k) => (tr[k] ||= { key: k, visits: 0, reports: 0, won: 0 });
   vs.forEach((v) => { const k = bucket[0](v.visitDate); if (k) T(k).visits++; });
-  rs.forEach((r) => { const k = bucket[0](reportDay(r)); if (k) { const x = T(k); x.reports++; if (won(r)) x.won++; } });
+  rs.forEach((r) => { const k = bucket[0](statsDay(r)); if (k) { const x = T(k); x.reports++; if (won(r)) x.won++; } });
   $("#statsMonth").innerHTML = statTable(Object.values(tr).sort((a, b) => b.key.localeCompare(a.key)).slice(0, 62).map((x) => ({ ...x, key: bucket[1](x.key) })), bucket[2].replace("別", ""));
 }
 $("#copyDaily").addEventListener("click", () => { if (lastDaily) copyText(lastDaily); });
