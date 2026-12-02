@@ -1435,7 +1435,9 @@ function byEmptyLast(x, y, ja = false) {
 }
 
 /* 報告の担当者名（「担当者」を含む項目）。なければ入力者のメール */
-const reportPerson = (r) => itemVal(r.items, "personName") || (r.items || []).find((i) => /担当/.test(i.label || "") && i.value)?.value || "";
+// 報告に担当者名が入っていなければ、案件番号でつながる訪問リストの担当者名を使う
+const reportPerson = (r) => itemVal(r.items, "personName") || (r.items || []).find((i) => /担当/.test(i.label || "") && i.value)?.value
+  || (() => { const v = visitOfReport(r); return v ? personOf(v) : ""; })() || "";
 const isMyReport = (r) => (myName ? reportPerson(r) === myName : false) || r.authorUid === currentUser?.uid;
 function refreshReportPersonOptions() {
   const sel = $("#authorFilter");
@@ -1481,8 +1483,11 @@ function renderList() {
     return;
   }
 
-  // 報告者の表示名：メンバー設定の表示名。無ければメールアドレスの @ より前
-  const reporterName = (email) => { const e = String(email || "").toLowerCase(); return members?.names?.[e] || e.split("@")[0] || "（名前なし）"; };
+  // 報告者の表示名：担当者名（報告か訪問リストの）。無ければメンバー設定の表示名、自分の固定した名前、メールアドレスの @ より前の順
+  const reporterName = (r) => {
+    const e = String(r.authorEmail || "").toLowerCase();
+    return reportPerson(r) || members?.names?.[e] || (myName && r.authorUid === currentUser?.uid ? myName : "") || e.split("@")[0] || "（名前なし）";
+  };
 
   $("#reportList").innerHTML = list.map((r) => {
     const title = reportTitle(r);
@@ -1501,7 +1506,6 @@ function renderList() {
       itemVal(r.items, "wealth") && `${ic("wallet")}資金力 ${esc(itemVal(r.items, "wealth"))}/10`,
       (() => { const e = explainItemOf(r.items); return e && `${ic("timer")}説明 ${esc(e.value)}${/^\d+(\.\d+)?$/.test(String(e.value).trim()) ? "分" : ""}`; })(),
       (() => { const n = needItemOf(r.items); return n && `${ic("tag")}必要性：${esc(needShort(n.value))}`; })(),
-      itemVal(r.items, "personName") && `${ic("user")}${esc(itemVal(r.items, "personName"))}`,
       firstOfType(r.items, ["datetime"]) && `${ic("clock")}受付 ${esc(shortReceived(firstOfType(r.items, ["datetime"])))}`
     ].filter(Boolean);
     const shown = ["caseNo", "caseName", "result", "visitTo", "personName", "wealth", "explainTime"];
@@ -1523,7 +1527,7 @@ function renderList() {
     const details = itemsDl([...visitItem, ...rest]);
 
     return `<article class="card report-card">
-      <p class="report-by">報告者：<b>${esc(reporterName(r.authorEmail))}</b></p>
+      <p class="report-by">報告者：<b>${esc(reporterName(r))}</b></p>
       <div class="report-head">
         <p class="report-title">${esc(title)}${industry ? ` <span class="tag cat">${esc(industry)}</span>` : ""}</p>
         ${result ? `<span class="badge ${RESULT_CLASS[result] || ""}">${esc(result)}</span>` : ""}
