@@ -186,12 +186,17 @@
     <div id="tab-home" class="tab-panel">
       <div class="card">
         <p class="home-date" id="homeDate"></p>
-        <div class="home-stats">
-          <div class="home-stat"><span class="home-stat-num" id="homeStatVisits">-</span><span class="home-stat-label">今日の訪問</span></div>
-          <div class="home-stat"><span class="home-stat-num" id="homeStatDone">-</span><span class="home-stat-label">報告済み</span></div>
-          <div class="home-stat"><span class="home-stat-num" id="homeStatReports">-</span><span class="home-stat-label">今日の報告</span></div>
-          <div class="home-stat warn" id="homeStatMissingWrap"><span class="home-stat-num" id="homeStatMissing">-</span><span class="home-stat-label">報告漏れ</span></div>
+        <div class="home-bar">
+          <div class="home-bar-cell"><span class="home-bar-num" id="hmVisits">-</span><span class="home-bar-label">訪問件数（今月）</span></div>
+          <div class="home-bar-cell"><span class="home-bar-num" id="hmWon">-</span><span class="home-bar-label">契約件数（今月）</span></div>
+          <div class="home-bar-cell"><span class="home-bar-num" id="hmRate">-</span><span class="home-bar-label">成約率（今月）</span></div>
         </div>
+        <div class="home-bar">
+          <button type="button" class="home-bar-cell tap" id="htVisitsBtn"><span class="home-bar-num" id="htVisits">-</span><span class="home-bar-label">訪問（今日）<span class="home-bar-caret" id="htCaret">▾</span></span></button>
+          <div class="home-bar-cell"><span class="home-bar-num" id="htWon">-</span><span class="home-bar-label">成約件数（今日）</span></div>
+          <div class="home-bar-cell"><span class="home-bar-num" id="htRate">-</span><span class="home-bar-label">成約率（今日）</span></div>
+        </div>
+        <div id="htShopList" class="home-shops hidden"></div>
       </div>
       <div class="card">
         <h3 class="home-sec">メニュー</h3>

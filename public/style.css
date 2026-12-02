@@ -2161,3 +2161,16 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .doc-ic svg { width: 24px; height: 24px; stroke: #7dd3fc; }
 .doc-name { font-size: 14.5px; }
 .doc-arrow { width: 18px; height: 18px; padding: 0; border-radius: 0; background: none; stroke: var(--sub); }
+
+/* ---------- ホームの2段バー ---------- */
+.home-bar { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.home-bar-cell { background: var(--tile); border: 1px solid var(--line); border-radius: 16px; padding: 12px 6px; text-align: center; display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center; font: inherit; color: var(--text); width: 100%; }
+button.home-bar-cell { cursor: pointer; }
+button.home-bar-cell:active { transform: scale(.97); }
+.home-bar-num { font-size: 22px; font-weight: 800; line-height: 1.1; }
+.home-bar-label { font-size: 10.5px; color: var(--sub); letter-spacing: .02em; }
+.home-bar-caret { margin-left: 3px; color: var(--sub); }
+.home-shops { background: var(--tile); border: 1px solid var(--line); border-radius: 16px; padding: 8px 14px; margin-bottom: 14px; }
+.home-shops.hidden { display: none; }
+.home-shop { padding: 9px 2px; font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.home-shop:last-child { border-bottom: 0; }

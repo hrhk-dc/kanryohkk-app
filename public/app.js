@@ -3028,18 +3028,51 @@ const visitMapCtx = {
 };
 $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
 
+let homeTodayCache = [];
+function fillHomeShops(todays) {
+  const list = $("#htShopList");
+  if (!list) return;
+  const sorted = [...todays].sort((x, y) => {
+    const tx = (x.items || []).find((it) => it.type === "time" && it.value)?.value || "99:99";
+    const ty = (y.items || []).find((it) => it.type === "time" && it.value)?.value || "99:99";
+    return tx < ty ? -1 : tx > ty ? 1 : 0;
+  });
+  list.innerHTML = sorted.length
+    ? sorted.map((v) => `<div class="home-shop">${esc(shopOf(v) || "（店舗名なし）")}</div>`).join("")
+    : `<div class="home-shop">今日の訪問はありません</div>`;
+}
 function renderHome() {
-  if (!currentUser || !$("#homeStatVisits")) return;
+  if (!currentUser || !$("#hmVisits")) return;
   const t = today();
   $("#homeDate").textContent = fmtDateJa(t);
+  const won = (r) => itemVal(r.items, "result") === "成約";
+  const month = t.slice(0, 7);
+  const mV = visits.filter((v) => (v.visitDate || "").startsWith(month));
+  const mR = reports.filter((r) => (statsDay(r) || "").startsWith(month));
+  const mW = mR.filter(won).length;
+  $("#hmVisits").textContent = mV.length;
+  $("#hmWon").textContent = mW;
+  $("#hmRate").textContent = rateTxt(mW, mR.length, mV.length);
   const todays = visits.filter((v) => v.visitDate === t);
-  const done = todays.filter((v) => visitStatus(v).done).length;
+  const tR = reports.filter((r) => statsDay(r) === t);
+  const tW = tR.filter(won).length;
+  homeTodayCache = todays;
+  $("#htVisits").textContent = todays.length;
+  $("#htWon").textContent = tW;
+  $("#htRate").textContent = rateTxt(tW, tR.length, todays.length);
+  const btn = $("#htVisitsBtn");
+  if (btn && !btn.dataset.bound) {
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", () => {
+      const list = $("#htShopList");
+      const open = list.classList.toggle("hidden") === false;
+      $("#htCaret").textContent = open ? "▴" : "▾";
+      if (open) fillHomeShops(homeTodayCache);
+    });
+  }
+  const list = $("#htShopList");
+  if (list && !list.classList.contains("hidden")) fillHomeShops(todays);
   const missing = missingVisits();
-  $("#homeStatVisits").textContent = todays.length;
-  $("#homeStatDone").textContent = done;
-  $("#homeStatReports").textContent = reports.filter((r) => statsDay(r) === t).length;
-  $("#homeStatMissing").textContent = missing.length;
-  $("#homeStatMissingWrap").classList.toggle("has", missing.length > 0);
   $("#homeMissing").innerHTML = missing.length
     ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("")
     : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>`;
