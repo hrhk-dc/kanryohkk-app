@@ -2195,3 +2195,16 @@ button.home-bar-cell:active { transform: scale(.97); }
 .t-seikyu .tile-ic { background: linear-gradient(135deg, #fbbf24, #f97316); }
 .t-hearing .tile-ic { background: linear-gradient(135deg, #4ade80, #14b8a6); }
 .home-tile:active { transform: scale(.965); }
+
+/* ---------- ホーム：被り解消＆タイル枠の色分け ---------- */
+.home-bar.four .home-bar-cell { padding: 10px 2px; }
+.home-bar.four .home-bar-label { font-size: 9px; white-space: nowrap; letter-spacing: 0; }
+.home-bar.four .home-bar-num { font-size: 18px; }
+.home-tile { border-width: 1.5px; }
+.home-tile span:last-child { font-size: 12px; padding: 0 4px; }
+.t-pamphlet { border-color: rgba(34,211,238,.5); background: linear-gradient(160deg, rgba(34,211,238,.14), rgba(59,130,246,.05)); }
+.t-tanka { border-color: rgba(217,70,239,.5); background: linear-gradient(160deg, rgba(167,139,250,.14), rgba(217,70,239,.05)); }
+.t-chirashi { border-color: rgba(45,212,191,.5); background: linear-gradient(160deg, rgba(45,212,191,.14), rgba(34,211,238,.05)); }
+.t-keiyaku { border-color: rgba(244,114,182,.5); background: linear-gradient(160deg, rgba(244,114,182,.14), rgba(168,85,247,.05)); }
+.t-seikyu { border-color: rgba(251,191,36,.55); background: linear-gradient(160deg, rgba(251,191,36,.14), rgba(249,115,22,.05)); }
+.t-hearing { border-color: rgba(74,222,128,.5); background: linear-gradient(160deg, rgba(74,222,128,.14), rgba(20,184,166,.05)); }
