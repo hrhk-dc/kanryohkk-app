@@ -1376,17 +1376,38 @@ const tsNum = (ts) => (ts && ts.toMillis ? ts.toMillis() : Date.now() + 1e12); /
 const RESULT_CLASS = { "成約": "ok", "検討中": "wait", "不在": "gray", "断り": "ng" };
 const today = () => ymd(new Date());
 
+/* 絞り込みの選択は端末に保存して、画面を更新しても選んだまま（予定・地図・後日訪問・訪問リスト・報告一覧） */
+const FILTER_PREFS_KEY = "filterPrefs";
+const REMEMBER_SELECTS = ["schedPerson", "schedIndustry", "schedStatus", "laterPerson", "visitPerson", "visitIndustry", "visitSort", "sortSelect", "resultFilter", "authorFilter"];
+const filterPrefs = (() => {
+  try { const v = JSON.parse(localStorage.getItem(FILTER_PREFS_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
+})();
+function rememberSelect(...ids) {
+  ids.forEach((id) => { const el = document.getElementById(id); if (el) filterPrefs[id] = el.value; });
+  try { localStorage.setItem(FILTER_PREFS_KEY, JSON.stringify(filterPrefs)); } catch (e) { /* 保存できない端末では無視 */ }
+}
+// 選択肢を作り直すときに使う値：保存した選択があればそれ、なければ今の値
+const wantedValue = (sel, fallback) => (Object.prototype.hasOwnProperty.call(filterPrefs, sel.id) ? filterPrefs[sel.id] : (sel.value ?? fallback));
+REMEMBER_SELECTS.forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("change", () => rememberSelect(id));
+  // 選択肢が最初からあるもの（状態・並び順など）は、ここで元に戻す。担当者などは選択肢を作るときに戻す
+  if (Object.prototype.hasOwnProperty.call(filterPrefs, id) && [...el.options].some((o) => o.value === filterPrefs[id])) el.value = filterPrefs[id];
+});
+
 ["#searchInput", "#sortSelect", "#resultFilter", "#authorFilter"].forEach((s) =>
   $(s).addEventListener(s === "#searchInput" ? "input" : "change", renderList));
 $("#clearFilters").addEventListener("click", () => {
   $("#searchInput").value = ""; $("#sortSelect").value = "new";
   $("#resultFilter").value = ""; $("#authorFilter").value = "";
+  rememberSelect("sortSelect", "resultFilter", "authorFilter");
   renderList();
 });
 
 function refreshResultOptions() {
   const sel = $("#resultFilter");
-  const cur = sel.value;
+  const cur = wantedValue(sel, "");
   const fromFormat = formats.report.find((f) => f.id === "result")?.options || [];
   const fromData = reports.map((r) => itemVal(r.items, "result")).filter(Boolean);
   const all = [...new Set([...fromFormat, ...fromData])];
@@ -1412,7 +1433,7 @@ const reportPerson = (r) => itemVal(r.items, "personName") || (r.items || []).fi
 const isMyReport = (r) => (myName ? reportPerson(r) === myName : false) || r.authorUid === currentUser?.uid;
 function refreshReportPersonOptions() {
   const sel = $("#authorFilter");
-  const cur = sel.value;
+  const cur = wantedValue(sel, "");
   const names = [...new Set(reports.map(reportPerson).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
   sel.innerHTML = `<option value="">全員</option><option value="me">自分${myName ? `（${esc(myName)}）` : ""}</option>` +
     names.filter((n) => n !== myName).map((n) => `<option value="p:${esc(n)}">${esc(n)}</option>`).join("");
@@ -2166,13 +2187,13 @@ function isMine(v) {
 }
 function refreshIndustryOptions() {
   const sel = $("#visitIndustry");
-  const cur = sel.value;
+  const cur = wantedValue(sel, "");
   sel.innerHTML = `<option value="">すべての業種</option>` + INDUSTRIES.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("") + `<option value="${NO_PERSON}">業種 未入力</option>`;
   sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
 }
 function refreshPersonOptions() {
   const sel = $("#visitPerson");
-  const cur = sel.value ?? "__me"; // 「全員」（空文字）も、そのまま保つ
+  const cur = wantedValue(sel, "__me"); // 「全員」（空文字）も、そのまま保つ
   const names = [...new Set(visits.map(personOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
   const hasNone = visits.some((v) => !personOf(v));
   sel.innerHTML = `<option value="__me">自分${myName ? `（${esc(myName)}）` : ""}</option><option value="">全員</option>` +
@@ -2232,6 +2253,7 @@ $("#personCounts").addEventListener("click", (e) => {
   if (!chip) return;
   const sel = $("#visitPerson");
   sel.value = sel.value === chip.dataset.person ? "" : chip.dataset.person; // もう一度押すと絞り込みが消えて全員に戻る
+  rememberSelect("visitPerson");
   renderVisitList();
 });
 
@@ -2478,7 +2500,7 @@ function renderLater() {
   if (!currentUser || !$("#laterList")) return;
   const all = laterVisits();
   // 担当者の選択肢（後日訪問リストにいる人だけ）
-  const sel = $("#laterPerson"), cur = sel.value;
+  const sel = $("#laterPerson"), cur = wantedValue(sel, "");
   const names = [...new Set(all.map(personOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
   sel.innerHTML = `<option value="">全員</option><option value="__me">自分${myName ? `（${esc(myName)}）` : ""}</option>` +
     names.filter((n) => n !== myName).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("") + `<option value="${NO_PERSON}">担当者なし</option>`;
@@ -2892,12 +2914,12 @@ $("#todaySeg").addEventListener("click", (e) => {
 });
 $("#schedDate").addEventListener("change", () => { schedMode = "pick"; renderToday(); });
 ["#schedPerson", "#schedIndustry", "#schedStatus"].forEach((id) => $(id).addEventListener("change", renderToday));
-$("#schedClear").addEventListener("click", () => { $("#schedPerson").value = "__me"; $("#schedIndustry").value = ""; $("#schedStatus").value = ""; renderToday(); });
+$("#schedClear").addEventListener("click", () => { $("#schedPerson").value = "__me"; $("#schedIndustry").value = ""; $("#schedStatus").value = ""; rememberSelect("schedPerson", "schedIndustry", "schedStatus"); renderToday(); });
 
 /* 予定の絞り込み用の選択肢（担当者・業種） */
 function refreshSchedOptions() {
   const p = $("#schedPerson"), i = $("#schedIndustry");
-  const curP = p.value ?? "__me", curI = i.value;
+  const curP = wantedValue(p, "__me"), curI = wantedValue(i, "");
   const names = [...new Set(visits.map(personOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
   p.innerHTML = `<option value="__me">自分${myName ? `（${esc(myName)}）` : ""}</option><option value="">全員</option>` +
     names.filter((n) => n !== myName).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("") + `<option value="${NO_PERSON}">担当者なし</option>`;
