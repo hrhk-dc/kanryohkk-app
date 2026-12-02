@@ -9,3 +9,10 @@
 
 /manifest.webmanifest
   Content-Type: application/manifest+json
+
+/contract/sign*
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+
+/contract/*.js
+  Cache-Control: no-cache
