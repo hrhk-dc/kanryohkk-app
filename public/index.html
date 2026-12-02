@@ -168,6 +168,7 @@
         <path id="navRim" fill="none" stroke="url(#nvRim)" stroke-width="1.1"/>
       </svg>
       <button class="tab active" data-tab="today" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>予定</span></button>
+      <button class="tab" data-tab="later" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>後日訪問</span></button>
       <button class="tab" data-tab="form" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><span>完了報告</span></button>
       <button class="tab" data-tab="visits" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>訪問リスト</span></button>
       <button class="tab" data-tab="list" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5h12M8 12h12M8 17.5h12"/><circle cx="4" cy="6.5" r="1" /><circle cx="4" cy="12" r="1"/><circle cx="4" cy="17.5" r="1"/></svg><span>報告一覧</span></button>
@@ -199,6 +200,19 @@
       <div class="card">
         <h2>報告がまだの訪問</h2>
         <div id="todayMissing"></div>
+      </div>
+    </div>
+
+    <!-- 後日訪問リスト（日付・時間を決めずに置いておく訪問先。日付を決めると予定に戻る） -->
+    <div id="tab-later" class="tab-panel hidden">
+      <div class="card">
+        <h2>後日訪問リスト</h2>
+        <p class="hint">日付も時間も決めずに入れておけます。「日付を決める」で予定に戻せます。</p>
+        <input type="search" id="laterSearch" class="search" placeholder="店舗名・案件番号・地域で検索">
+        <div class="filter-row">
+          <label>担当者<select id="laterPerson"><option value="">全員</option></select></label>
+        </div>
+        <div id="laterList"></div>
       </div>
     </div>
 
@@ -276,8 +290,10 @@
         <div class="btn-row">
           <button class="btn small ghost" type="button" id="addVisitRow"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>リンクなしで手入力</button>
           <button class="btn primary" type="submit" id="saveVisits">まとめて保存</button>
+          <button class="btn" type="button" id="saveLater">後日訪問リストに入れる</button>
           <button class="btn ghost hidden" type="button" id="cancelVisitEdit">編集をやめる</button>
         </div>
+        <p class="hint later-hint">日付・時間を決めずに置いておくときは「後日訪問リストに入れる」。訪問日がなくても保存できます。</p>
       </form>
 
       <div class="card">
@@ -445,6 +461,7 @@
         <h3>タブの説明</h3>
         <dl class="about-list">
           <dt>予定</dt><dd>今日・明日の訪問予定と、報告がまだの訪問を見られます。「報告する」からそのまま完了報告に進めます。</dd>
+          <dt>後日訪問</dt><dd>日付・時間を決めずに訪問先を置いておくリストです。訪問リストの入力や予定から「後日訪問リスト」に入れられます。「日付を決める」で予定に戻せます。マップリストの「後で訪問」と同じリストです。</dd>
           <dt>完了報告</dt><dd>訪問の結果を入力して保存します。</dd>
           <dt>訪問リスト</dt><dd>翌日に回る訪問先を作ります。Googleマップのリンクを貼ると、店舗名や住所が自動で入ります。</dd>
           <dt>報告一覧</dt><dd>これまでの報告を並べます。キーワード・結果・担当者で絞り込めます。</dd>

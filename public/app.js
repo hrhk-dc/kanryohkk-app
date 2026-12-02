@@ -355,6 +355,7 @@ let visits = [];
 let mlAllVisits = []; // 後で訪問（ml_later）も含む、全部の訪問。完了報告の画面の visits からは後で訪問を外す
 let editingId = null;
 let editingVisitId = null;
+let editingLater = false; // 編集中の訪問が後日訪問リストのものか
 let visitRows = [];
 let unsubs = [];
 
@@ -779,8 +780,9 @@ function showTab(name) {
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll("[data-menu-tab]").forEach((b) => b.classList.toggle("current", b.dataset.menuTab === name));
-  ["today", "list", "form", "visits", "stats", "admin", "about", "trash"].forEach((n) => $(`#tab-${n}`)?.classList.toggle("hidden", n !== name));
+  ["today", "later", "list", "form", "visits", "stats", "admin", "about", "trash"].forEach((n) => $(`#tab-${n}`)?.classList.toggle("hidden", n !== name));
   if (name === "today") renderToday();
+  if (name === "later") renderLater();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
   if (name === "stats") renderStats();
   window.scrollTo(0, 0);
@@ -1546,7 +1548,7 @@ const isAutoField = (f) => f.type !== "maps" && !!(f.auto || LOOKUP_MAP[f.id] ||
 
 /* 編集のときだけ出す「デモLPのURL」欄（訪問リスト・完了報告の「デモサイトを開く」に使われる） */
 function demoUrlBoxHtml(vals) {
-  const cur = vals.demoUrl || visits.find((x) => x.id === editingVisitId)?.demoUrl || "";
+  const cur = vals.demoUrl || mlAllVisits.find((x) => x.id === editingVisitId)?.demoUrl || "";
   return `<div class="demo-url-box">
     <div class="demo-url-head">${ic("link")}デモLPのURL</div>
     <input type="url" data-demo-url inputmode="url" placeholder="https://〜.pages.dev" value="${esc(cur)}">
@@ -1564,7 +1566,7 @@ function renderVisitRows() {
   $("#visitRows").innerHTML = visitRows.length ? visitRows.map((vals, idx) => `
     <div class="row-card" data-row="${idx}">
       <div class="row-card-head">
-        <span class="row-no">${editingVisitId ? `${esc(visits.find((x) => x.id === editingVisitId)?.caseNo || "訪問先")} を編集` : `${idx + 1}件目<span class="hint">（保存すると案件番号が付きます）</span>`}</span>
+        <span class="row-no">${editingVisitId ? `${esc(mlAllVisits.find((x) => x.id === editingVisitId)?.caseNo || "訪問先")} を編集` : `${idx + 1}件目<span class="hint">（保存すると案件番号が付きます）</span>`}</span>
         ${editingVisitId ? "" : `<button class="btn small danger" type="button" data-remove-row="${idx}">この件を削除</button>`}
       </div>
       ${fieldsHtml(linkFields, vals)}
@@ -1585,7 +1587,7 @@ function renderVisitRows() {
   });
   $("#addVisitRow").classList.toggle("hidden", !!editingVisitId);
   $("#bulkBox").classList.toggle("hidden", !!editingVisitId);
-  $("#saveVisits").textContent = editingVisitId ? "更新する" : (visitRows.length > 1 ? `${visitRows.length}件まとめて保存` : "保存する");
+  $("#saveVisits").textContent = editingVisitId ? (editingLater ? "訪問日を決めて保存" : "更新する") : (visitRows.length > 1 ? `${visitRows.length}件まとめて保存` : "保存する");
 }
 $("#visitRows").addEventListener("input", (e) => {
   const row = e.target.closest(".row-card");
@@ -1645,9 +1647,11 @@ $("#visitRows").addEventListener("click", (e) => {
 
 function resetVisitForm() {
   editingVisitId = null;
+  editingLater = false;
   visitRows = [];
   $("#visitFormTitle").textContent = "訪問リストを入力";
   $("#saveVisits").textContent = "まとめて保存";
+  $("#saveLater").textContent = "後日訪問リストに入れる";
   $("#cancelVisitEdit").classList.add("hidden");
   clearError($("#visitError"));
   $("#visitDate").value = tomorrow();
@@ -1937,12 +1941,21 @@ $("#bulkLinks").addEventListener("paste", () => setTimeout(() => {
   if (splitLinks($("#bulkLinks").value).length) runBulkAdd();
 }, 0));
 
+// 「後日訪問リストに入れる」：訪問日・時間なしで保存する（保存の流れは「まとめて保存」と同じ）
+let visitSaveLater = false;
+$("#saveLater").addEventListener("click", () => {
+  visitSaveLater = true;
+  $("#visitForm").dispatchEvent(new Event("submit", { cancelable: true }));
+});
 $("#visitForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const later = visitSaveLater;
+  visitSaveLater = false;
   const errEl = $("#visitError");
   clearError(errEl);
-  const visitDate = $("#visitDate").value;
-  if (!visitDate) { errEl.textContent = "訪問日を入力してください。"; return; }
+  const visitDate = later ? "" : $("#visitDate").value;
+  if (!later && !visitDate) { errEl.textContent = "訪問日を入力してください（決めないときは「後日訪問リストに入れる」）。"; return; }
+  const saveBtnText = () => (editingVisitId ? (editingLater ? "訪問日を決めて保存" : "更新する") : visitRows.length > 1 ? `${visitRows.length}件まとめて保存` : "保存する");
 
   // まだ読み取っていないマップURLがあれば、保存前に読み取って空欄を埋める
   const rowEls = [...document.querySelectorAll("#visitRows .row-card")];
@@ -1951,18 +1964,20 @@ $("#visitForm").addEventListener("submit", async (e) => {
     return !st && [...row.querySelectorAll("[data-field-id]")].some((el) => formats.visit.find((f) => f.id === el.dataset.fieldId)?.type === "maps" && MAPS_REGEX.test(el.value.trim()));
   });
   if (pending.length) {
-    $("#saveVisits").disabled = true;
+    $("#saveVisits").disabled = true; $("#saveLater").disabled = true;
     $("#saveVisits").textContent = "マップから読み取り中…";
     for (const row of pending) await lookupRow(row);
-    $("#saveVisits").disabled = false;
-    $("#saveVisits").textContent = editingVisitId ? "更新する" : "まとめて保存";
+    $("#saveVisits").disabled = false; $("#saveLater").disabled = false;
+    $("#saveVisits").textContent = saveBtnText();
   }
 
-  const rows = rowEls.map((row) => collectItems(row, formats.visit));
+  // 後日訪問は時間を決めないので、時刻の欄は空にして、必須でも確かめない
+  const checkFields = later ? formats.visit.filter((f) => f.type !== "time") : formats.visit;
+  const rows = rowEls.map((row) => collectItems(row, formats.visit).map((i) => (later && i.type === "time" ? { ...i, value: "" } : i)));
   const filled = rows.map((items, idx) => ({ items, idx })).filter((r) => r.items.some((i) => i.value));
   if (!filled.length) { errEl.textContent = "1件以上入力してください。"; return; }
   for (const r of filled) {
-    const err = validateItems(formats.visit, r.items, editingVisitId ? "" : `${r.idx + 1}件目の`);
+    const err = validateItems(checkFields, r.items, editingVisitId ? "" : `${r.idx + 1}件目の`);
     if (err) {
       errEl.textContent = err + "（カードの「読み取った内容を確認・修正」を開いて入力してください）";
       const more = rowEls[r.idx]?.querySelector(".row-more");
@@ -1979,10 +1994,14 @@ $("#visitForm").addEventListener("submit", async (e) => {
     }
   }
 
-  $("#saveVisits").disabled = true;
+  // 後日訪問の印を付ける（日付を決めて保存するときは付けない＝予定に戻る）
+  if (later) for (const r of filled) r.items.push({ ...LATER_ITEM });
+  $("#saveVisits").disabled = true; $("#saveLater").disabled = true;
   try {
     if (editingVisitId) {
-      const prevV = visits.find((x) => x.id === editingVisitId);
+      const prevV = mlAllVisits.find((x) => x.id === editingVisitId);
+      // マップリストとのつながり（ml_placeId・ml_shop）は入力欄にないので、元の訪問から引き継ぐ
+      filled[0].items.push(...(prevV?.items || []).filter((i) => /^ml_/.test(i.id) && i.id !== "ml_later"));
       const demoIn = rowEls[0]?.querySelector("[data-demo-url]");
       const du = demoIn ? demoIn.value.trim() : "";
       if (demoIn) {
@@ -1994,7 +2013,9 @@ $("#visitForm").addEventListener("submit", async (e) => {
         visitDate, items: filled[0].items,
         updatedAt: serverTimestamp(), updatedBy: currentUser.email
       });
-      toast(du && du !== (prevV?.demoUrl || "") ? "更新しました（デモLPのURLを登録しました）" : "更新しました");
+      toast(later ? (isLaterVisit(prevV || {}) ? "更新しました（後日訪問リストのまま）" : "後日訪問リストに移しました")
+        : isLaterVisit(prevV || {}) ? `${dateShortJa(visitDate)}の予定に入れました`
+        : du && du !== (prevV?.demoUrl || "") ? "更新しました（デモLPのURLを登録しました）" : "更新しました");
       if (prevV?.caseNo && itemVal(prevV.items, "mapsUrl") !== itemVal(filled[0].items, "mapsUrl")) queueDemos([{ caseNo: prevV.caseNo, visitDate, items: filled[0].items }]);
     } else {
       // 案件番号は共通カウンターから連番で取る（同時に保存しても番号が被らない）
@@ -2016,17 +2037,18 @@ $("#visitForm").addEventListener("submit", async (e) => {
           return caseNo;
         });
       });
-      toast(`${filled.length}件保存しました（${nos[0]}${nos.length > 1 ? `〜${nos[nos.length - 1]}` : ""}）`);
+      toast(`${filled.length}件${later ? "を後日訪問リストに入れました" : "保存しました"}（${nos[0]}${nos.length > 1 ? `〜${nos[nos.length - 1]}` : ""}）`);
       queueDemos(filled.map((r, n) => ({ caseNo: nos[n], visitDate, items: r.items })));
       store.del("visits");
     }
-    $("#visitFilterDate").value = visitDate;
+    if (visitDate) $("#visitFilterDate").value = visitDate;
     resetVisitForm();
     renderVisitList();
+    if (later) renderLater();
   } catch (err) {
-    showError(errEl, err, editingVisitId ? "訪問先の更新" : "訪問リストの保存");
+    showError(errEl, err, editingVisitId ? "訪問先の更新" : later ? "後日訪問リストへの保存" : "訪問リストの保存");
   } finally {
-    $("#saveVisits").disabled = false;
+    $("#saveVisits").disabled = false; $("#saveLater").disabled = false;
   }
 });
 
@@ -2345,10 +2367,12 @@ function renderVisitList() {
 // 訪問先の編集：訪問リストの入力欄に入れて、そこで直す。保存すると同じデータなので、訪問リストと予定の両方に反映される
 function beginVisitEdit(v) {
   editingVisitId = v.id;
+  editingLater = isLaterVisit(v);
   visitRows = [toValues(v.items)];
   $("#visitDate").value = v.visitDate || tomorrow();
-  $("#visitFormTitle").textContent = "訪問先を編集";
-  $("#saveVisits").textContent = "更新する";
+  $("#visitFormTitle").textContent = editingLater ? "後日訪問の訪問先を編集" : "訪問先を編集";
+  $("#saveVisits").textContent = editingLater ? "訪問日を決めて保存" : "更新する";
+  $("#saveLater").textContent = editingLater ? "後日訪問リストのまま更新" : "後日訪問リストに入れる";
   $("#cancelVisitEdit").classList.remove("hidden");
   clearError($("#visitError"));
   renderVisitRows();
@@ -2371,14 +2395,105 @@ $("#visitList").addEventListener("click", async (e) => {
 // 予定タブ（今日・明日・報告漏れ）の編集・削除：訪問リストと同じ動き（同じデータ）
 for (const id of ["#todayVisits", "#todayMissing"]) {
   $(id).addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-sedit], button[data-sdel]");
+    const btn = e.target.closest("button[data-sedit], button[data-sdel], button[data-slater]");
     if (!btn) return;
-    const v = visits.find((x) => x.id === (btn.dataset.sedit || btn.dataset.sdel));
+    const v = visits.find((x) => x.id === (btn.dataset.sedit || btn.dataset.sdel || btn.dataset.slater));
     if (!v || !canModify(v)) return;
     if (btn.dataset.sedit) { showTab("visits"); beginVisitEdit(v); }
+    else if (btn.dataset.slater) { btn.disabled = true; await moveVisitToLater(v); }
     else await deleteVisitAsk(v);
   });
 }
+
+/* ---------- 後日訪問リスト（日付・時間を決めずに置いておく訪問先） ----------
+   データは訪問（visits）のまま、項目に ml_later の印を付けるだけ（マップリストの「後で訪問」と同じリスト）。
+   印の付いた訪問は、予定・訪問リスト・地図・集計には出ない。後日訪問リストに入れると訪問日と時刻を空にし、
+   「日付を決める」で訪問日（と時刻）を入れて印を外すと、予定に戻る。 */
+const laterVisits = () => mlAllVisits.filter(isLaterVisit);
+// 予定から後日訪問リストへ（訪問日・時刻は空にする）
+async function moveVisitToLater(v) {
+  if (!v || !canModify(v)) return false;
+  const items = clone(v.items || []).filter((i) => i.id !== "ml_later").map((i) => (i.type === "time" ? { ...i, value: "" } : i));
+  items.push({ ...LATER_ITEM });
+  try {
+    await updateDoc(doc(db, "visits", v.id), { visitDate: "", items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+    toast(`「${shopOf(v) || v.caseNo || "訪問先"}」を後日訪問リストに入れました`);
+    return true;
+  } catch (err) { showBanner(err, "後日訪問リストへの移動"); renderToday(); return false; }
+}
+// 後日訪問リストから予定へ（訪問日は必須、時刻は空でもよい）
+async function planLaterVisit(v, date, time) {
+  if (!v || !canModify(v) || !date) return false;
+  const items = clone(v.items || []).filter((i) => i.id !== "ml_later");
+  const t = items.find((i) => i.type === "time");
+  if (t) t.value = time || "";
+  else if (time) items.push({ id: "visitTime", label: "訪問予定時刻", type: "time", value: time });
+  try {
+    await updateDoc(doc(db, "visits", v.id), { visitDate: date, items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+    toast(`${dateShortJa(date)}${time ? ` ${fmtHour(time)}` : ""}の予定に入れました`);
+    return true;
+  } catch (err) { showBanner(err, "予定への移動"); return false; }
+}
+let laterPlanId = null; // 「日付を決める」を開いている訪問
+function laterRowHtml(v) {
+  const maps = mapsUrlOf(v);
+  const can = canModify(v);
+  const plan = laterPlanId === v.id && can ? `<div class="later-plan">
+      <label>訪問日<input type="date" data-lp-date value="${esc(tomorrow())}" min="${esc(today())}"></label>
+      <label>訪問予定時刻（なくても可）<span class="time-field"><input type="hidden" data-field-id="laterPlanTime" data-lp-time value=""><button type="button" class="time-btn empty-val" data-timepick="訪問予定時刻">時間を選ぶ</button></span></label>
+      <div class="btn-row"><button class="btn small primary" type="button" data-lp-ok="${esc(v.id)}">予定に入れる</button><button class="btn small ghost" type="button" data-lp-cancel>やめる</button></div>
+    </div>` : "";
+  return `<div class="mini-row later-row">
+    <div class="mini-main">
+      <div class="mini-title">${v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
+      <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
+    </div>
+    <div class="btn-row" style="margin:0">
+      ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a><button class="btn small pill-plate" type="button" data-copy="${esc(maps)}">MapURLをコピー</button>` : ""}
+      ${can && laterPlanId !== v.id ? `<button class="btn small primary" type="button" data-lp-open="${esc(v.id)}">${ic("calendar")}日付を決める</button>` : ""}
+      ${can ? `<div class="btn-row row-actions"><button class="btn small" type="button" data-ledit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-ldel="${esc(v.id)}">削除</button></div>` : ""}
+    </div>
+    ${plan}
+  </div>`;
+}
+function renderLater() {
+  if (!currentUser || !$("#laterList")) return;
+  const all = laterVisits();
+  // 担当者の選択肢（後日訪問リストにいる人だけ）
+  const sel = $("#laterPerson"), cur = sel.value;
+  const names = [...new Set(all.map(personOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
+  sel.innerHTML = `<option value="">全員</option><option value="__me">自分${myName ? `（${esc(myName)}）` : ""}</option>` +
+    names.filter((n) => n !== myName).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("") + `<option value="${NO_PERSON}">担当者なし</option>`;
+  sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
+  const q = $("#laterSearch").value.trim().toLowerCase();
+  const list = all.filter((v) => personMatch(v, sel.value) && keywordMatch(v, q)).sort((a, b) => caseNum(b) - caseNum(a));
+  if (laterPlanId && !list.some((v) => v.id === laterPlanId)) laterPlanId = null;
+  $("#laterList").innerHTML = list.length
+    ? `<p class="hint">${list.length}件${list.length !== all.length ? `（全部で${all.length}件）` : ""}</p>` + list.map(laterRowHtml).join("")
+    : `<p class="empty">${all.length ? "条件に合う訪問先はありません" : "後日訪問リストは空です<br><small>訪問リストの入力や予定の「後日訪問リストへ」から入れられます</small>"}</p>`;
+}
+$("#laterSearch").addEventListener("input", renderLater);
+$("#laterPerson").addEventListener("change", renderLater);
+$("#laterList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-lp-open], button[data-lp-cancel], button[data-lp-ok], button[data-ledit], button[data-ldel]");
+  if (!btn) return;
+  if (btn.hasAttribute("data-lp-cancel")) { laterPlanId = null; renderLater(); return; }
+  const id = btn.dataset.lpOpen || btn.dataset.lpOk || btn.dataset.ledit || btn.dataset.ldel;
+  const v = laterVisits().find((x) => x.id === id);
+  if (!v || !canModify(v)) return;
+  if (btn.dataset.lpOpen) {
+    laterPlanId = v.id; renderLater();
+    $("#laterList [data-lp-date]")?.focus();
+  } else if (btn.dataset.lpOk) {
+    const box = btn.closest(".later-plan");
+    const date = box.querySelector("[data-lp-date]").value, time = snap10(box.querySelector("[data-lp-time]").value);
+    if (!date) { toast("訪問日を選んでください"); return; }
+    btn.disabled = true;
+    if (await planLaterVisit(v, date, time)) { laterPlanId = null; renderLater(); }
+    else btn.disabled = false;
+  } else if (btn.dataset.ledit) { showTab("visits"); beginVisitEdit(v); }
+  else await deleteVisitAsk(v);
+});
 
 /* ---------- ゴミ箱（削除した訪問先・完了報告を7日間残す） ----------
    削除すると、データはすぐには消さず trashedAt（削除した日時）を付けて残す。
@@ -2741,7 +2856,7 @@ function visitMiniHtml(v, opts = {}) {
       ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a>` : ""}
       ${demoLinksHtml(v.demoUrl || itemVal(v.items, "demoUrl"))}
       ${st.done ? "" : `<button class="btn small primary" type="button" data-report-visit="${esc(v.id)}">報告する</button>`}
-      ${canModify(v) ? `<div class="btn-row row-actions"><button class="btn small" type="button" data-sedit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-sdel="${esc(v.id)}">削除</button></div>` : ""}
+      ${canModify(v) ? `<div class="btn-row row-actions">${st.done ? "" : `<button class="btn small" type="button" data-slater="${esc(v.id)}">${ic("clock")}後日訪問リストへ</button>`}<button class="btn small" type="button" data-sedit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-sdel="${esc(v.id)}">削除</button></div>` : ""}
     </div>
   </div>`;
 }
@@ -2873,7 +2988,7 @@ function normMapsUrl(u) {
 function findDupVisits(url, name = "", city = "") {
   const key = url ? normMapsUrl(url) : "";
   const nm = String(name || "").replace(/\s/g, "");
-  return visits.filter((v) => {
+  return mlAllVisits.filter((v) => {
     if (editingVisitId && v.id === editingVisitId) return false;
     const vu = (v.items || []).find((i) => i.type === "maps")?.value;
     const vn = textOf(v, "shopName").replace(/\s/g, "");
@@ -2891,8 +3006,8 @@ function dupText(hits) {
   if (!hits.length) return "";
   const v = hits[0];
   const st = visitStatus(v);
-  const head = wasVisited(v) ? "以前訪問済みの店舗です" : "すでに訪問リストに登録されています";
-  return `${head}：${v.caseNo || ""}（${fmtDateJa(v.visitDate)}${personOf(v) ? `・${personOf(v)}` : ""}${st.done ? `・結果：${st.result || "報告済み"}` : "・未報告"}）${hits.length > 1 ? ` ほか${hits.length - 1}件` : ""}`;
+  const head = isLaterVisit(v) ? "後日訪問リストに入っています" : wasVisited(v) ? "以前訪問済みの店舗です" : "すでに訪問リストに登録されています";
+  return `${head}：${v.caseNo || ""}（${v.visitDate ? fmtDateJa(v.visitDate) : "日付未定"}${personOf(v) ? `・${personOf(v)}` : ""}${st.done ? `・結果：${st.result || "報告済み"}` : "・未報告"}）${hits.length > 1 ? ` ほか${hits.length - 1}件` : ""}`;
 }
 /* カードに黄色の警告を出す（リンクを貼った時点・読み取った後の両方で確認） */
 function updateDupAlert(row) {
@@ -3311,6 +3426,7 @@ $("#copyClaudeBatch").addEventListener("click", () => {
 /* ---------- まとめて再描画 ---------- */
 function renderAllExtras() {
   if (!$("#tab-today").classList.contains("hidden")) renderToday();
+  if (!$("#tab-later").classList.contains("hidden")) renderLater();
   if (!$("#tab-stats").classList.contains("hidden")) renderStats();
   if (isAdmin()) renderMembers();
 }
