@@ -3986,32 +3986,58 @@ window.dcVisitBridge = {
   }
   function setLoading(on) { loading.classList.toggle("hidden", !on); }
   function showFrame(src) { scroll.classList.add("hidden"); scroll.innerHTML = ""; frame.src = src; frame.classList.remove("hidden"); setLoading(false); }
-  async function renderPdf(url, fallback) {
+  async function renderPdf(url, altUrl) {
     frame.classList.add("hidden"); frame.src = "about:blank";
     scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
     try {
       await loadPdfJs();
-      const r = await fetch(url);
-      if (!r.ok) throw new Error("fetch");
-      const buf = await r.arrayBuffer();
+      let buf;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error("fetch");
+        buf = await r.arrayBuffer();
+      } catch (e1) {
+        if (!altUrl) throw e1;
+        const r2 = await fetch(altUrl);
+        if (!r2.ok) throw e1;
+        buf = await r2.arrayBuffer();
+      }
       const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
       const W = scroll.clientWidth || window.innerWidth;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const STRIP = 1400;
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const v1 = page.getViewport({ scale: 1 });
         const scale = W / v1.width;
-        const vp = page.getViewport({ scale: scale * dpr });
-        const cv = document.createElement("canvas");
-        cv.className = "doc-page";
-        cv.width = vp.width; cv.height = vp.height;
-        cv.style.height = (v1.height * scale) + "px";
-        scroll.appendChild(cv);
-        await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+        const cssH = v1.height * scale;
+        const strips = Math.max(1, Math.ceil(cssH / STRIP));
+        const vpFull = page.getViewport({ scale: scale * dpr });
+        for (let k = 0; k < strips; k++) {
+          const topCss = k * STRIP;
+          const hCss = Math.min(STRIP, cssH - topCss);
+          const cv = document.createElement("canvas");
+          cv.className = "doc-page" + (k > 0 ? " cont" : "");
+          cv.width = Math.floor(vpFull.width);
+          cv.height = Math.floor(hCss * dpr);
+          cv.style.height = hCss + "px";
+          scroll.appendChild(cv);
+          const ctx = cv.getContext("2d");
+          await page.render({ canvasContext: ctx, viewport: vpFull, transform: [1, 0, 0, 1, 0, -Math.floor(topCss * dpr)] }).promise;
+        }
       }
       setLoading(false);
     } catch (e) {
-      if (fallback) showFrame(fallback); else setLoading(false);
+      setLoading(false);
+      scroll.innerHTML = "";
+      const d = document.createElement("div");
+      d.className = "doc-error";
+      d.innerHTML = "読み込めませんでした<br>";
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "doc-retry"; b.textContent = "再読み込み";
+      b.addEventListener("click", () => renderPdf(url, altUrl));
+      d.appendChild(b);
+      scroll.appendChild(d);
     }
   }
   function openDoc(b) {
