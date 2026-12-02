@@ -3053,11 +3053,13 @@ function renderHome() {
   $("#hmVisits").textContent = mV.length;
   $("#hmWon").textContent = mW;
   $("#hmRate").textContent = rateTxt(mW, mR.length, mV.length);
+  $("#hmRevisit").textContent = reports.filter((r) => ["検討中", "不在"].includes(itemVal(r.items, "result"))).length;
   const todays = visits.filter((v) => v.visitDate === t);
   const tR = reports.filter((r) => statsDay(r) === t);
   const tW = tR.filter(won).length;
   homeTodayCache = todays;
-  $("#htVisits").textContent = todays.length;
+  $("#htPlan").textContent = todays.length;
+  $("#htDone").textContent = todays.filter((v) => visitStatus(v).done).length;
   $("#htWon").textContent = tW;
   $("#htRate").textContent = rateTxt(tW, tR.length, todays.length);
   const btn = $("#htVisitsBtn");

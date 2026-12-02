@@ -2178,3 +2178,20 @@ button.home-bar-cell:active { transform: scale(.97); }
 .doc-page.cont { margin-top: -10px; }
 .doc-error { color: #cbd5ff; text-align: center; padding: 90px 20px; font-size: 14px; line-height: 2; }
 .doc-retry { border: 1px solid var(--line); background: var(--tile); color: var(--text); border-radius: 999px; padding: 10px 22px; font-size: 14px; font-weight: 700; cursor: pointer; }
+
+/* ---------- ホーム：4列バー＆メニュー刷新 ---------- */
+.home-bar.four { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.home-bar.four .home-bar-num { font-size: 19px; }
+.home-bar.four .home-bar-label { font-size: 9.5px; }
+.home-grid { gap: 12px; }
+.home-tile { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 18px 8px 15px; border-radius: 20px; background: linear-gradient(160deg, rgba(255,255,255,.055), rgba(255,255,255,.015)); border: 1px solid rgba(255,255,255,.09); box-shadow: 0 8px 22px rgba(0,0,0,.28); }
+.home-tile span:last-child { font-size: 12.5px; font-weight: 700; line-height: 1.35; }
+.tile-ic { width: 52px; height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35); }
+.tile-ic svg { width: 27px; height: 27px; stroke: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.t-pamphlet .tile-ic { background: linear-gradient(135deg, #22d3ee, #3b82f6); }
+.t-tanka .tile-ic { background: linear-gradient(135deg, #a78bfa, #d946ef); }
+.t-chirashi .tile-ic { background: linear-gradient(135deg, #2dd4bf, #22d3ee); }
+.t-keiyaku .tile-ic { background: linear-gradient(135deg, #f472b6, #a855f7); }
+.t-seikyu .tile-ic { background: linear-gradient(135deg, #fbbf24, #f97316); }
+.t-hearing .tile-ic { background: linear-gradient(135deg, #4ade80, #14b8a6); }
+.home-tile:active { transform: scale(.965); }
