@@ -184,24 +184,27 @@
     <!-- 今日 -->
     <div id="tab-home" class="tab-panel">
       <div class="card">
-        <h2>ホーム</h2>
-        <p class="hint" id="homeDate"></p>
-        <div id="homeStats"></div>
-        <div class="btn-row">
-          <button class="btn" type="button" data-menu-tab="today">予定を見る</button>
-          <button class="btn primary" type="button" data-menu-tab="form">完了報告を書く</button>
-        </div>
-        <div class="btn-row">
-          <button class="btn" type="button" data-menu-tab="visits">訪問リスト</button>
-          <button class="btn" type="button" data-menu-tab="list">報告一覧</button>
-        </div>
-        <div class="btn-row">
-          <button class="btn" type="button" data-menu-tab="docs">請求書・領収書</button>
-          <button class="btn" type="button" data-app-go="ml">Maplistへ</button>
+        <p class="home-date" id="homeDate"></p>
+        <div class="home-stats">
+          <div class="home-stat"><span class="home-stat-num" id="homeStatVisits">-</span><span class="home-stat-label">今日の訪問</span></div>
+          <div class="home-stat"><span class="home-stat-num" id="homeStatDone">-</span><span class="home-stat-label">報告済み</span></div>
+          <div class="home-stat"><span class="home-stat-num" id="homeStatReports">-</span><span class="home-stat-label">今日の報告</span></div>
+          <div class="home-stat warn" id="homeStatMissingWrap"><span class="home-stat-num" id="homeStatMissing">-</span><span class="home-stat-label">報告漏れ</span></div>
         </div>
       </div>
       <div class="card">
-        <h3>報告漏れ</h3>
+        <h3 class="home-sec">メニュー</h3>
+        <div class="home-grid">
+          <button class="home-tile primary" type="button" data-menu-tab="form"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg><span>完了報告を書く</span></button>
+          <button class="home-tile" type="button" data-menu-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>予定を見る</span></button>
+          <button class="home-tile" type="button" data-menu-tab="visits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>訪問リスト</span></button>
+          <button class="home-tile" type="button" data-menu-tab="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5h12M8 12h12M8 17.5h12"/><circle cx="4" cy="6.5" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="17.5" r="1"/></svg><span>報告一覧</span></button>
+          <button class="home-tile" type="button" data-menu-tab="docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h8L19 7.5V20a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 20V5A1.5 1.5 0 016.5 3.5z"/><path d="M14.5 3.5v4.5H19M8.5 12h7M8.5 15.5h7"/></svg><span>請求書・領収書</span></button>
+          <button class="home-tile" type="button" data-app-go="ml"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></svg><span>Maplistへ</span></button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 class="home-sec">報告漏れ</h3>
         <div id="homeMissing"></div>
       </div>
     </div>

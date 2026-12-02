@@ -3029,14 +3029,17 @@ const visitMapCtx = {
 $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
 
 function renderHome() {
-  if (!currentUser || !$("#homeStats")) return;
+  if (!currentUser || !$("#homeStatVisits")) return;
   const t = today();
   $("#homeDate").textContent = fmtDateJa(t);
   const todays = visits.filter((v) => v.visitDate === t);
   const done = todays.filter((v) => visitStatus(v).done).length;
   const missing = missingVisits();
-  const myReportsToday = reports.filter((r) => statsDay(r) === t).length;
-  $("#homeStats").innerHTML = `<p class="hint">今日の訪問 ${todays.length}件（報告済み ${done}件）／ 今日の報告 ${myReportsToday}件 ／ 報告漏れ ${missing.length}件</p>`;
+  $("#homeStatVisits").textContent = todays.length;
+  $("#homeStatDone").textContent = done;
+  $("#homeStatReports").textContent = reports.filter((r) => statsDay(r) === t).length;
+  $("#homeStatMissing").textContent = missing.length;
+  $("#homeStatMissingWrap").classList.toggle("has", missing.length > 0);
   $("#homeMissing").innerHTML = missing.length
     ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("")
     : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>`;
