@@ -1623,7 +1623,7 @@ function renderVisitRows() {
         <summary>読み取った内容を確認・修正</summary>
         ${fieldsHtml(otherFields, vals, isAutoField)}
       </details>
-    </div>`).join("") : `<p class="rows-empty">上にGoogleマップのリンクを貼ると、ここに1件ずつカードができます</p>`;
+    </div>`).join("") : `<p class="rows-empty">リンクを貼ると、ここにカードができます</p>`;
   document.querySelectorAll("#visitRows .row-card").forEach((r, i) => {
     if (visitRows[i] && visitRows[i].__guess) Object.entries(visitRows[i].__guess).forEach(([id, key]) => setFieldGuess(r, id, true, key));
     updateRowSummary(r);
