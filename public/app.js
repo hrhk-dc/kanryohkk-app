@@ -1810,6 +1810,11 @@ function setRowStatus(row, text, cls = "") {
   }
   s.textContent = text;
   s.className = `lookup-status ${cls}`;
+  // 読み取り中は、文字の前に小さな回る輪を出し、「読み取り直す」のアイコンも回す
+  const busy = /(^|\s)busy(\s|$)/.test(cls);
+  s.setAttribute("role", "status");
+  s.setAttribute("aria-busy", busy ? "true" : "false");
+  row.querySelector("button[data-relookup]")?.classList.toggle("busy", busy);
 }
 // 読み取りは2段階：
 //  1) すぐ返す版で、店名・住所・地域を入れる（1〜2秒）
@@ -1823,19 +1828,21 @@ async function lookupRow(row, overwrite = false, phase = "both") {
   let quick = null;
   let n = 0;
   if (phase !== "full") {
-    setRowStatus(row, "マップから店舗情報を読み取り中…");
+    setRowStatus(row, "マップから店舗情報を読み取り中…", "busy");
     try {
       quick = await mapsLookup(url, true);
       if (quick.ok) {
         n = applyLookup(row, quick, overwrite);
         if (phase === "quick") { setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などは続けて調べます）`, "ok"); return quick; }
-        setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などを調べています…）`, "ok");
+        setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などを調べています…）`, "ok busy");
       } else if (/URLではありません|短縮URL/.test(quick.error || "")) {
         setRowStatus(row, `読み取れませんでした：${quick.error}（手入力してください）`, "ng");
         return quick;
       }
     } catch { /* すぐ返す版が使えないときは、通常版だけで読む */ }
   }
+  // まとめて貼ったときの後半（営業時間・電話など）も、調べている間は回る輪を出す
+  if (phase === "full") { const s = row.querySelector(".lookup-status"); if (s) setRowStatus(row, s.textContent.replace(/（営業時間・電話などは続けて調べます）$/, "（営業時間・電話などを調べています…）"), "ok busy"); }
   try {
     const info = await mapsLookup(url);
     if (!info.ok) {

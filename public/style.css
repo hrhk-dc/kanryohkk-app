@@ -1959,3 +1959,16 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .vm-actions { flex: none; display: flex; gap: 8px; }
 .vm-actions .btn { flex: 1; min-height: 40px; border-radius: 999px; font-size: 13.5px; white-space: nowrap;
   background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--ring) border-box; border: 1.5px solid transparent; }
+
+/* 店舗情報の読み取り中：文字の前に小さな回る輪（シアン→マゼンタ）。「読み取り直す」のアイコンも回す。
+   動きを減らす設定では、輪は止まったまま（全体の prefers-reduced-motion で止まる） */
+.lookup-status.busy { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.lookup-status.busy::before {
+  content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 25%, var(--cyan) 45%, var(--violet) 70%, var(--magenta));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  animation: lookup-spin .8s linear infinite;
+}
+.btn.busy .ic { animation: lookup-spin .8s linear infinite; }
+@keyframes lookup-spin { to { transform: rotate(360deg); } }
