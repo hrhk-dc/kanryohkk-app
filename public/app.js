@@ -776,11 +776,15 @@ document.addEventListener("change", async (e) => {
 });
 
 /* ---------- タブ ---------- */
+/* 予定などの「報告する」から開いた報告は、保存したら元の画面（予定など）に戻す。報告一覧には飛ばない */
+let reportReturnTab = null;
+const TAB_NAMES = ["today", "later", "list", "form", "visits", "stats", "admin", "about", "trash"];
+const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
 function showTab(name) {
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll("[data-menu-tab]").forEach((b) => b.classList.toggle("current", b.dataset.menuTab === name));
-  ["today", "later", "list", "form", "visits", "stats", "admin", "about", "trash"].forEach((n) => $(`#tab-${n}`)?.classList.toggle("hidden", n !== name));
+  TAB_NAMES.forEach((n) => $(`#tab-${n}`)?.classList.toggle("hidden", n !== name));
   if (name === "today") renderToday();
   if (name === "later") renderLater();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
@@ -1268,6 +1272,7 @@ $("#reportCases").addEventListener("click", (e) => {
 
 function resetForm() {
   editingId = null;
+  reportReturnTab = null;
   reportCases = [{ v: {} }];
   $("#formTitle").textContent = "完了報告";
   $("#cancelEdit").classList.add("hidden");
@@ -1275,7 +1280,7 @@ function resetForm() {
   renderReportForm();
 }
 
-$("#cancelEdit").addEventListener("click", () => { resetForm(); showTab("list"); });
+$("#cancelEdit").addEventListener("click", () => { const back = reportReturnTab; resetForm(); showTab(back || "list"); });
 
 $("#reportForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1328,8 +1333,9 @@ $("#reportForm").addEventListener("submit", async (e) => {
       toast(targets.length > 1 ? `${targets.length}件の案件を保存しました` : "保存しました");
       store.del("report");
     }
+    const back = reportReturnTab;
     resetForm();
-    showTab("list");
+    showTab(back || "list");
   } catch (err2) {
     showError(errEl, err2, editingId ? "完了報告の更新" : "完了報告の保存");
   } finally {
@@ -2856,7 +2862,9 @@ function visitStatus(v) {
 }
 /* 訪問から「報告する」→ 完了報告に案件番号を入れて自動入力 */
 function reportFromVisit(v) {
+  const from = currentTabName();
   resetForm();
+  reportReturnTab = from && from !== "form" ? from : "today";
   showTab("form");
   const el = [...document.querySelectorAll("#reportCases [data-field-id]")].find((x) => formats.report.find((f) => f.id === x.dataset.fieldId)?.type === "caseNo");
   if (el && v.caseNo) { el.value = v.caseNo; fillFromCaseNo(el); }
