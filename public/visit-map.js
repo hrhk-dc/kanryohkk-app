@@ -16,6 +16,8 @@ const POS_KEY = "dc-visit-pos-v2"; // v1 は市の真ん中の位置が混ざっ
 const SORTS = [["plan", "予定の順"], ["route", "ルート順"]];
 // 業種で絞る：全て／飲食（業種が飲食店）／その他（飲食店以外。業種が未入力の店も含む）
 const KINDS = [["all", "全て"], ["food", "飲食"], ["other", "その他"]];
+// 完了報告済みの訪問は、地図（一覧・番号・ピン・件数）に出さない
+const active = (v, h) => !h.isDone(v);
 const isFood = (v, h) => (h.industryOf ? h.industryOf(v) : "") === "飲食店";
 const kindOk = (k, v, h) => k === "all" || (k === "food" ? isFood(v, h) : !isFood(v, h));
 const IC = {
@@ -26,6 +28,7 @@ const IC = {
   minus: '<path d="M5 12h14"/>',
   nav: '<path d="M12 3.5l7 16.5-7-4-7 4z"/>',
   map: '<path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/>',
   up: '<path d="M6 14.5l6-6 6 6"/>',
   down: '<path d="M6 9.5l6 6 6-6"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
@@ -379,9 +382,9 @@ function render() {
   $("#vmTitle").textContent = set ? set.title : "";
   const kl = S.kind !== "all" ? `${(KINDS.find(([k]) => k === S.kind) || [])[1] || ""}・` : "";
   $("#vmSub").textContent = set ? `${set.sub ? set.sub + "・" : ""}${kl}${S.rows.length}件` : "";
-  const all = set ? set.list : [];
+  const all = set ? set.list.filter((v) => active(v, h)) : [];
   $("#vmKinds").innerHTML = KINDS.map(([k, t]) => `<button type="button" class="seg-btn${k === S.kind ? " active" : ""}" data-vm-kind="${k}">${t} <span class="vm-cnt">${all.filter((v) => kindOk(k, v, h)).length}</span></button>`).join("");
-  $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)}${s.pick && s.key !== S.setKey ? "" : ` <span class="vm-cnt">${s.list.length}</span>`}</button>`).join("");
+  $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)}${s.pick && s.key !== S.setKey ? "" : ` <span class="vm-cnt">${s.list.filter((v) => active(v, h)).length}</span>`}</button>`).join("");
   // 「日付」のときだけ、題名の右に日付を選ぶボタン（中身は作り直さず、開いている日付の画面を閉じない）
   const pk = $("#vmPick"), pin = $("#vmPickIn");
   if (pk && pin) {
@@ -444,6 +447,7 @@ function renderCard(list, no) {
   const addr = h.addrText(v);
   const dist = S.me && r.pos ? `現在地から ${fmtDist(distM(S.me, r.pos))}` : "";
   const url = h.mapsUrlOf(v);
+  const demo = h.demoUrlOf ? h.demoUrlOf(v) : "";
   box.innerHTML = `<div class="vm-card-in">
       ${n ? `<span class="vm-no big${String(n).length > 1 ? " two" : ""}">${n}</span>` : ""}
       <div class="vm-card-main">
@@ -460,6 +464,7 @@ function renderCard(list, no) {
     <div class="btn-row vm-card-btns">
       ${r.done ? "" : `<button type="button" class="btn small primary" data-vm-report="${h.esc(v.id)}">報告する</button>`}
       ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
+      ${demo ? `<a class="btn small pill-plate" href="${h.esc(demo)}" target="_blank" rel="noopener">${ic("globe")}デモサイト</a>` : ""}
     </div>`;
 }
 
@@ -677,7 +682,7 @@ function loadRows() {
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   if (set) S.setKey = set.key;
   if (set && set.pick && set.date) S.pickDate = set.date;
-  const list = (set ? set.list : []).filter((v) => kindOk(S.kind, v, h));
+  const list = (set ? set.list : []).filter((v) => active(v, h) && kindOk(S.kind, v, h));
   const old = new Map(S.rows.map((r) => [r.v.id, r]));
   S.rows = list.map((v) => {
     const prev = old.get(v.id);

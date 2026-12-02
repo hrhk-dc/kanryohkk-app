@@ -2925,6 +2925,7 @@ function missingVisits() {
 
 /* ---------- 地図で見る（予定のお店を番号つきのピンで地図に。並び替え・ルート組み） ---------- */
 const mapsUrlOf = (v) => (v.items || []).find((i) => i.type === "maps" && i.value)?.value || "";
+const webUrl = (u) => (/^https?:\/\/\S+$/i.test(String(u || "").trim()) ? String(u).trim() : "");
 /* 地図の一覧：今日・明日・日付（選んだ日）・すべて。担当者・業種・状態の絞り込みは予定画面と同じ */
 function schedFilter(v) {
   const pF = $("#schedPerson")?.value ?? "__me", iF = $("#schedIndustry")?.value || "", stF = $("#schedStatus")?.value || "";
@@ -2960,6 +2961,8 @@ const visitMapCtx = {
     addrQuery: (v) => textOf(v, "address") || [shopOf(v), placeOf(v)].filter(Boolean).join(" "),
     statusHtml: (v) => visitStatus(v).html,
     isDone: (v) => visitStatus(v).done,
+    // 地図のカードの「デモサイト」ボタン（http(s) のURLだけ）
+    demoUrlOf: (v) => webUrl(v.demoUrl || itemVal(v.items, "demoUrl")),
   },
   onReport: (v) => reportFromVisit(v),
   toast: (m) => toast(m),
