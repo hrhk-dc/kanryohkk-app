@@ -790,7 +790,7 @@ function showTab(name) {
   if (name === "later") renderLater();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
   if (name === "stats") renderStats();
-  if (name === "docs") { const f = document.getElementById("docsFrame"); if (f && !f.src) f.src = "https://dc-docs-hrhk.hrhk.workers.dev/"; }
+  if (name === "docs") makerApplyCase();
   window.scrollTo(0, 0);
   document.querySelector(".tabs")?.classList.remove("hide");
   layoutNav(true);
@@ -2926,6 +2926,7 @@ function setCurrentCase(caseNo, shop) {
   if (caseNo) localStorage.setItem("dcCurrentCase", JSON.stringify({ caseNo, shop: shop || "" }));
   else localStorage.removeItem("dcCurrentCase");
   renderMenuCase();
+  makerApplyCase();
   if (!$("#tab-today").classList.contains("hidden")) renderToday();
   if (!$("#tab-home").classList.contains("hidden")) renderHome();
 }
@@ -4062,6 +4063,7 @@ window.dcVisitBridge = {
     if (typeof setMenu === "function") setMenu(false);
     { const dc = document.getElementById("docCase"); if (dc) { const cur = currentCase(); dc.classList.toggle("hidden", !cur); if (cur) dc.textContent = "案件 " + cur.caseNo + (cur.shop ? "　" + cur.shop : ""); } }
     if (type === "link") { window.open(src, "_blank", "noopener"); return; }
+    if (type === "tab") { document.getElementById("docBack")?.click(); showTab(src); return; }
     viewer.classList.remove("hidden");
     document.body.style.overflow = "hidden";
     if (type === "pdf") renderPdf(src, fb);
@@ -4094,3 +4096,115 @@ document.addEventListener("click", (e) => {
 });
 { const mcc = $("#menuCaseClear"); if (mcc) mcc.addEventListener("click", () => { setCurrentCase(null); toast("案件の選択を解除しました"); }); }
 renderMenuCase();
+
+/* ---------- 請求書・領収書メーカー（アプリ内蔵） ---------- */
+function makerApplyCase() {
+  const cur = currentCase();
+  if (!cur || !cur.caseNo) return;
+  const invNo = document.getElementById("mkInvNo");
+  const recNo = document.getElementById("mkRecNo");
+  if (invNo) invNo.value = cur.caseNo;
+  if (recNo) recNo.value = cur.caseNo;
+  if (cur.shop) {
+    const ia = document.querySelector('#mkInvForm [name="inv-atena"]');
+    const ra = document.querySelector('#mkRecForm [name="rec-atena"]');
+    if (ia && !ia.value) ia.value = cur.shop;
+    if (ra && !ra.value) ra.value = cur.shop;
+  }
+}
+(function initMaker() {
+  const invF = document.getElementById("mkInvForm");
+  if (!invF) return;
+  const recF = document.getElementById("mkRecForm");
+  const pad = (n) => String(n).padStart(2, "0");
+  const todayStr = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+  const addDays = (dateStr, days) => { const p = String(dateStr).split("-"); if (p.length !== 3) return ""; const d = new Date(+p[0], +p[1] - 1, +p[2] + days); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+  const parseAmt = (str) => { const t = String(str || "").replace(/[^0-9.-]/g, ""); if (t === "" || t === "-" || t === ".") return null; const n = Number(t); return isNaN(n) ? null : n; };
+  const splitTax = (total) => { const net = Math.floor(total / 1.1); return { net, tax: total - net }; };
+  const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const yen = (n) => (n < 0 ? "-¥" : "¥") + fmt(Math.abs(n));
+  const q = (root, name) => root.querySelector('[name="' + name + '"]');
+  const tbody = document.getElementById("mkInvItems");
+  let rowsHtml = "";
+  for (let i = 0; i < 10; i++) {
+    rowsHtml += "<tr><td class=\"mk-ctr\">" + (i + 1) + "</td><td><input type=\"text\" placeholder=\"品目・内容" + (i + 1) + "\" value=\"" + (i === 0 ? "MISERU＋〇万円プラン" : "") + "\" aria-label=\"品目・内容" + (i + 1) + "\"></td><td><input type=\"text\" class=\"mk-num\" placeholder=\"¥0\" aria-label=\"金額" + (i + 1) + "\"></td></tr>";
+  }
+  tbody.innerHTML = rowsHtml;
+  q(invF, "inv-date").value = todayStr();
+  q(invF, "inv-due").value = addDays(todayStr(), 7);
+  q(recF, "rec-date").value = todayStr();
+  q(invF, "inv-date").addEventListener("change", (e) => { q(invF, "inv-due").value = addDays(e.target.value, 7); });
+  function auto(el) { const f = { el, manual: false }; el.addEventListener("input", () => { f.manual = el.value.trim() !== ""; if (!f.manual) recalcAll(); }); return f; }
+  const invBox = auto(q(invF, "inv-total-box")), invSub = auto(q(invF, "inv-subtotal")), invBrk = auto(q(invF, "inv-tax-breakdown")), invTot = auto(q(invF, "inv-total"));
+  const recNet = auto(q(recF, "rec-net")), recTax = auto(q(recF, "rec-taxamt"));
+  const recTotal = q(recF, "rec-total");
+  const put = (f, v) => { if (!f.manual) f.el.value = v; };
+  function calcInvoice() {
+    const inputs = invF.querySelectorAll("#mkInvItems tr td:last-child input");
+    let sum = 0, any = false;
+    inputs.forEach((el) => { const n = parseAmt(el.value); if (n !== null) { sum += n; any = true; } });
+    if (!any) { put(invBox, ""); put(invSub, ""); put(invBrk, ""); put(invTot, ""); return; }
+    const r = splitTax(sum);
+    put(invBox, fmt(sum));
+    put(invSub, yen(r.net));
+    put(invBrk, "10%対象 " + yen(r.net) + "（消費税 " + yen(r.tax) + "）");
+    put(invTot, yen(sum));
+  }
+  function calcReceipt() {
+    const n = parseAmt(recTotal.value);
+    if (n === null) { put(recNet, ""); put(recTax, ""); return; }
+    const r = splitTax(n);
+    put(recNet, yen(r.net));
+    put(recTax, yen(r.tax));
+  }
+  function recalcAll() { calcInvoice(); calcReceipt(); }
+  tbody.addEventListener("input", calcInvoice);
+  recTotal.addEventListener("input", calcReceipt);
+  let mkCurrent = "invoice";
+  const tabInv = document.getElementById("mkTabInv"), tabRec = document.getElementById("mkTabRec");
+  function mkShow(which) {
+    mkCurrent = which;
+    invF.hidden = which !== "invoice";
+    recF.hidden = which !== "receipt";
+    tabInv.classList.toggle("active", which === "invoice");
+    tabRec.classList.toggle("active", which === "receipt");
+  }
+  tabInv.addEventListener("click", () => mkShow("invoice"));
+  tabRec.addEventListener("click", () => mkShow("receipt"));
+  document.getElementById("mkPrint").addEventListener("click", () => {
+    const form = mkCurrent === "invoice" ? invF : recF;
+    const clone = form.cloneNode(true);
+    const srcEls = form.querySelectorAll("input, textarea, select");
+    const dstEls = clone.querySelectorAll("input, textarea, select");
+    srcEls.forEach((el, i) => { const span = document.createElement("span"); span.textContent = el.value || ""; span.className = "mk-pv"; dstEls[i].replaceWith(span); });
+    clone.removeAttribute("hidden");
+    const w = window.open("", "_blank");
+    if (!w) { toast("ポップアップがブロックされました"); return; }
+    w.document.write("<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><title>" + (mkCurrent === "invoice" ? "請求書" : "領収書") + "</title><style>"
+      + "body{font-family:sans-serif;color:#1a1a1a;margin:24px}h3{text-align:center;font-size:22px;letter-spacing:.4em;margin:6px 0}hr{border:none;border-top:2px solid #1a1a1a}"
+      + "table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #999;padding:6px 8px;text-align:left}"
+      + ".mk-meta{display:flex;gap:24px;justify-content:space-between}.mk-total-box{border:2px solid #1a1a1a;padding:10px;text-align:center;font-size:16px;margin:12px 0}"
+      + ".mk-summary{width:56%;margin-left:auto}.mk-ctr{text-align:center;color:#555}.mk-bank{white-space:pre-line}"
+      + "</style></head><body>" + clone.outerHTML + "<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>");
+    w.document.close();
+  });
+  makerApplyCase();
+})();
+
+/* ---------- 右スワイプで開いているものを閉じる ---------- */
+{ let swX = null, swY = null;
+  document.addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; swX = t.clientX; swY = t.clientY; }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (swX === null) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - swX, dy = t.clientY - swY;
+    swX = null;
+    if (dx < 64 || Math.abs(dy) > 42) return;
+    const viewer = document.getElementById("docViewer");
+    if (viewer && !viewer.classList.contains("hidden")) { document.getElementById("docBack")?.click(); return; }
+    if (menuLayer.classList.contains("open")) { setMenu(false); return; }
+  }, { passive: true });
+}
+
+/* ---------- 他アプリから戻る時のタブ指定 ---------- */
+{ const ot = localStorage.getItem("dcOpenTab"); if (ot) { localStorage.removeItem("dcOpenTab"); if (document.getElementById("tab-" + ot)) showTab(ot); } }

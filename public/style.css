@@ -2239,3 +2239,50 @@ button.home-bar-cell:active { transform: scale(.97); }
 .menu-case-clear { flex: none; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line); background: var(--tile); color: var(--text); cursor: pointer; line-height: 1; }
 .doc-case { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 5; background: rgba(11,13,18,.88); border: 1px solid rgba(251,191,36,.55); color: #fde68a; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 999px; max-width: 62vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-case.hidden { display: none; }
+
+/* ---------- 請求書・領収書メーカー（内蔵） ---------- */
+.mk-tabs { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+.mk-tab { padding: 8px 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--tile); color: var(--text); font-weight: 700; cursor: pointer; font-size: 13.5px; }
+.mk-tab.active { background: linear-gradient(135deg, #22d3ee, #e879f9); color: #0b0d12; border-color: transparent; }
+.mk-spacer { flex: 1; }
+.mk-sheet { background: #fff; color: #1a1a1a; border-radius: 14px; padding: 20px 18px 22px; font-size: 13px; line-height: 1.55; }
+.mk-sheet[hidden] { display: none; }
+.mk-sheet input, .mk-sheet textarea, .mk-sheet select { background: #fffde7; border: 1px solid #e0d48f; border-radius: 6px; padding: 5px 7px; font: inherit; color: #1a1a1a; width: 100%; box-sizing: border-box; }
+.mk-sheet input[type="date"] { width: auto; }
+.mk-title { text-align: center; font-size: 21px; letter-spacing: .45em; margin: 2px 0 8px; font-weight: 700; }
+.mk-rule { border: none; border-top: 2.5px solid #1a1a1a; margin: 0 0 14px; }
+.mk-meta { display: flex; gap: 20px; justify-content: space-between; flex-wrap: wrap; }
+.mk-meta-left { flex: 1 1 240px; }
+.mk-meta-right { flex: 0 1 300px; margin-left: auto; }
+.mk-atena-row { display: flex; align-items: center; gap: 6px; border-bottom: 1.5px solid #1a1a1a; padding-bottom: 4px; }
+.mk-atena-row input { border: none; background: transparent; font-size: 15px; font-weight: 600; }
+.mk-atena-row span { flex: none; font-weight: 600; }
+.mk-block { margin-top: 12px; }
+.mk-label { font-size: 11px; color: #555; margin-bottom: 4px; font-weight: 700; }
+.mk-no-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 600; }
+.mk-no { max-width: 130px; font-weight: 700; }
+.mk-issuer { margin-top: 10px; display: grid; gap: 5px; }
+.mk-issuer input { border: none; background: transparent; padding: 2px 4px; }
+.mk-lbl { display: flex; align-items: center; gap: 4px; }
+.mk-lbl span { flex: none; font-size: 12px; color: #444; }
+.mk-greeting { margin: 14px 0 6px; }
+.mk-subject { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.mk-subject input { flex: 1; }
+.mk-total-box { display: flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid #1a1a1a; padding: 10px; font-size: 16px; font-weight: 700; margin: 12px 0; }
+.mk-total-box input { max-width: 180px; text-align: right; font-size: 17px; font-weight: 800; border: none; background: transparent; }
+.mk-table, .mk-summary { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.mk-table th, .mk-table td, .mk-summary th, .mk-summary td { border: 1px solid #b9b9b9; padding: 5px 7px; }
+.mk-table th, .mk-summary th { background: #f2f2f2; font-weight: 700; text-align: left; }
+.mk-table td input, .mk-summary td input { border: none; background: transparent; padding: 2px; }
+.mk-num { text-align: right; font-variant-numeric: tabular-nums; }
+.mk-ctr { text-align: center; color: #555; }
+.mk-summary { width: 58%; margin-left: auto; }
+.mk-summary th { width: 42%; }
+.mk-grand th, .mk-grand td { font-weight: 800; background: #ececec; }
+.mk-bank { white-space: pre-line; background: #f7f7f7; border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+.mk-rec-amount { display: flex; align-items: center; justify-content: center; gap: 8px; border-bottom: 2.5px solid #1a1a1a; padding: 12px 0 8px; font-size: 18px; font-weight: 800; }
+.mk-rec-amount input { max-width: 200px; text-align: right; font-size: 19px; font-weight: 800; border: none; background: transparent; }
+.mk-tadashi { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; }
+.mk-tadashi input { flex: 1; }
+.mk-confirm { margin: 4px 0 10px; }
+.mk-rate { text-align: right; }
