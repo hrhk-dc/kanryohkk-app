@@ -10,6 +10,8 @@ import { geocodeJpAddress, withArea, osmLevel } from "../../lib/jp-geocode.js";
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
+const NOT_FOUND = new Error("not found");
+
 // 同じ条件の保存の鍵（住所・座標ごと）
 const keyOf = (kind, parts) => `https://cache.local/nominatim/v1?kind=${kind}&k=${encodeURIComponent(JSON.stringify(parts))}`;
 
@@ -44,16 +46,21 @@ export async function onRequestPost({ request }) {
     let lastMiss = false;
     const cached = async (k, run) => {
       const hits = [];
-      const r = await cachedSearch({ cache, key: keyOf("jp", [k]), run }, hits);
+      const r = await cachedSearch({ cache, key: keyOf("jp2", [k]), run }, hits);
       lastMiss = hits[0] === "MISS" && k.startsWith("osm:");
       return r.data;
     };
     const pause = (ms) => (lastMiss ? new Promise((res) => setTimeout(res, ms)) : Promise.resolve());
     try {
-      const { data: hit } = await cachedSearch({ cache, key: keyOf("addr-v2", [q]), run: () => geocodeJpAddress(q, { cached, pause }) });
-      if (!hit) return json({ ok: false, level: "", error: "住所から場所が見つかりませんでした" }, 404);
+      // 見つかったときだけ、その日のあいだ覚える（見つからなかったことは覚えない。直したらすぐ探し直せるように）
+      const { data: hit } = await cachedSearch({ cache, key: keyOf("addr-v3", [q]), run: async () => {
+        const h = await geocodeJpAddress(q, { cached, pause });
+        if (!h) throw NOT_FOUND;
+        return h;
+      } });
       return json({ ok: true, lat: hit.lat, lng: hit.lng, level: hit.level, label: hit.label, src: hit.src });
     } catch (e) {
+      if (e === NOT_FOUND) return json({ ok: false, level: "", error: "住所から場所が見つかりませんでした" }, 404);
       return json({ ok: false, error: "場所の検索に失敗しました。時間をおいてもう一度お試しください" }, 502);
     }
   }

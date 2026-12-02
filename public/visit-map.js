@@ -3,10 +3,12 @@
 // 地図は Leaflet＋OpenStreetMap（無料。Google の有料APIは使わない）。
 // 並び替え：予定の順 ／ ルート順（移動が短くなる順。端末の中で計算）。
 // 店の位置：Googleマップの長いリンク → そのまま座標を読む。短縮リンク → /api/maps-info?pos=1 で長いリンクにして読む。
-//           登録された住所 → /api/ml-geocode（国土地理院の住所検索 → OpenStreetMap。どちらも無料）で番地・町名まで探す。
+//           登録された住所 → まずこの端末から国土地理院の住所検索で番地まで探す。番地まで分からなければ
+//           /api/ml-geocode（国土地理院 → OpenStreetMap。どちらも無料）で番地・町名まで探す。
 //           市町村までしか分からない店は、ピンを立てず「位置が不明」に出す（市の真ん中に重なって、番号が隠れるのを防ぐ）。
 //           一度わかった位置は、この端末に覚えておく。
 import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl } from "./visit-route.js";
+import { geocodeJpAddress, withArea } from "./jp-geocode.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -101,7 +103,23 @@ async function postGeocode(body) {
   if (!r.ok) throw new Error(j?.error || "geocode");
   return j && j.ok && okPos(j) ? j : null;
 }
-const lookupAddr = async (addr, area) => { const j = await postGeocode({ addr, area }); return j ? asPos(j, j.level || "town") : null; };
+// 住所 → 位置。端末から国土地理院 → 番地まで分からなければサーバー（国土地理院・OpenStreetMap）
+async function lookupAddr(addr, area) {
+  let mine = null;
+  try {
+    const hit = await geocodeJpAddress(withArea(addr, area));
+    if (hit && RANK[hit.level] >= 2) mine = asPos(hit, hit.level);
+  } catch { /* 端末から聞けないときは、サーバーに任せる */ }
+  if (mine && mine.level === "addr") return mine;
+  try {
+    const j = await postGeocode({ addr, area });
+    const srv = j ? asPos(j, j.level || "town") : null;
+    return rank(srv) > rank(mine) ? srv : mine;
+  } catch (e) {
+    if (mine) return mine;
+    throw e;
+  }
+}
 const lookupText = async (q) => { const j = await postGeocode({ q }); return j ? asPos(j, j.level === "addr" ? "addr" : j.level || "city") : null; };
 
 const posKey = (v, h) => {
@@ -608,6 +626,11 @@ export async function openVisitMap(ctx) {
   S.root = buildDom();
   document.body.appendChild(S.root);
   document.body.classList.add("vm-open");
+  // 画面ごとの拡大（iPhone のピンチ・ダブルタップ）をしない。地図の拡大は地図だけが受ける
+  const noZoom = (e) => e.preventDefault();
+  S.root.addEventListener("gesturestart", noZoom);
+  S.root.addEventListener("gesturechange", noZoom);
+  S.root.addEventListener("dblclick", (e) => { if (!e.target.closest(".leaflet-container")) e.preventDefault(); });
   requestAnimationFrame(() => S.root && S.root.classList.add("show"));
   document.addEventListener("keydown", onKey);
   window.addEventListener("popstate", onPop);

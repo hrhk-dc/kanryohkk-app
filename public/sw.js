@@ -4,7 +4,7 @@
 const CACHE = "dc-report-v144";
 // 完了報告とマップリストは、このサービスワーカー1つで扱う（マップリストの sw.js は使わない）
 const SHELL = [
-  "/", "/index.html", "/style.css", "/app.js", "/industry.js", "/firebase-config.js", "/visit-map.js", "/visit-route.js",
+  "/", "/index.html", "/style.css", "/app.js", "/industry.js", "/firebase-config.js", "/visit-map.js", "/visit-route.js", "/jp-geocode.js",
   "/maplist/app.js", "/maplist/data.js", "/maplist/style.css",
   "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg", "/icons/apple-touch-icon.png",
   "/icons/maplist-icon.png"
