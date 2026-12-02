@@ -2410,7 +2410,7 @@ function renderVisitList() {
         <button class="btn small" type="button" data-vedit="${esc(v.id)}">編集</button>
         <button class="btn small danger" type="button" data-vdel="${esc(v.id)}">削除</button>
       </span>` : "";
-    const caseTag = v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>
+    const caseTag = v.caseNo ? `<span class="case-no case-pick${currentCase() && currentCase().caseNo === v.caseNo ? " sel" : ""}" data-case-pick="${esc(v.caseNo)}" data-case-shop="${esc(shopOf(v) || "")}">${esc(v.caseNo)}</span>
         <button class="btn small" type="button" data-copy="${esc(v.caseNo)}">番号をコピー</button>` : "";
     const st = visitStatus(v);
     html += `<div class="visit-item${st.done ? " is-done" : ""}">
@@ -2511,7 +2511,7 @@ function laterRowHtml(v) {
     </div>` : "";
   return `<div class="mini-row later-row">
     <div class="mini-main">
-      <div class="mini-title">${v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
+      <div class="mini-title">${v.caseNo ? `<span class="case-no case-pick${currentCase() && currentCase().caseNo === v.caseNo ? " sel" : ""}" data-case-pick="${esc(v.caseNo)}" data-case-shop="${esc(shopOf(v) || "")}">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
       <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
       ${memoHtml(v)}
     </div>
@@ -2914,13 +2914,28 @@ function mapsDirUrl(list) {
   return u.toString();
 }
 const demoLinksHtml = (url) => url ? `<a class="btn small demo-open pill-plate" href="${esc(url)}" target="_blank" rel="noopener">${ic("globe")}デモサイト</a><button class="btn small pill-plate" type="button" data-copy="${esc(url)}">デモURLをコピー</button>` : "";
+function currentCase() { try { return JSON.parse(localStorage.getItem("dcCurrentCase") || "null"); } catch (e) { return null; } }
+function renderMenuCase() {
+  const cur = currentCase();
+  const box = $("#menuCase");
+  if (!box) return;
+  box.classList.toggle("hidden", !cur);
+  if (cur) $("#menuCaseVal").textContent = cur.caseNo + (cur.shop ? "　" + cur.shop : "");
+}
+function setCurrentCase(caseNo, shop) {
+  if (caseNo) localStorage.setItem("dcCurrentCase", JSON.stringify({ caseNo, shop: shop || "" }));
+  else localStorage.removeItem("dcCurrentCase");
+  renderMenuCase();
+  if (!$("#tab-today").classList.contains("hidden")) renderToday();
+  if (!$("#tab-home").classList.contains("hidden")) renderHome();
+}
 function visitMiniHtml(v, opts = {}) {
   const st = visitStatus(v);
   const maps = (v.items || []).find((i) => i.type === "maps" && i.value)?.value;
   const time = (v.items || []).find((i) => i.type === "time" && i.value)?.value;
   return `<div class="mini-row">
     <div class="mini-main">
-      <div class="mini-title">${time ? `<b>${esc(fmtHour(time))}</b>` : ""}${opts.showDate ? `<span class="mini-date">${esc(fmtDateJa(v.visitDate))}</span>` : ""}${v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
+      <div class="mini-title">${time ? `<b>${esc(fmtHour(time))}</b>` : ""}${opts.showDate ? `<span class="mini-date">${esc(fmtDateJa(v.visitDate))}</span>` : ""}${v.caseNo ? `<span class="case-no case-pick${currentCase() && currentCase().caseNo === v.caseNo ? " sel" : ""}" data-case-pick="${esc(v.caseNo)}" data-case-shop="${esc(shopOf(v) || "")}">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
       <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
       ${memoHtml(v)}
     </div>
@@ -4045,6 +4060,7 @@ window.dcVisitBridge = {
   function openDoc(b) {
     const type = b.dataset.docType, src = b.dataset.docSrc, fb = b.dataset.docFallback;
     if (typeof setMenu === "function") setMenu(false);
+    { const dc = document.getElementById("docCase"); if (dc) { const cur = currentCase(); dc.classList.toggle("hidden", !cur); if (cur) dc.textContent = "案件 " + cur.caseNo + (cur.shop ? "　" + cur.shop : ""); } }
     if (type === "link") { window.open(src, "_blank", "noopener"); return; }
     viewer.classList.remove("hidden");
     document.body.style.overflow = "hidden";
@@ -4068,3 +4084,13 @@ window.dcVisitBridge = {
     document.body.style.overflow = "";
   });
 })();
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-case-pick]");
+  if (!t) return;
+  e.preventDefault();
+  setCurrentCase(t.dataset.casePick, t.dataset.caseShop);
+  toast("案件を選択しました：" + t.dataset.casePick + (t.dataset.caseShop ? " " + t.dataset.caseShop : ""));
+});
+{ const mcc = $("#menuCaseClear"); if (mcc) mcc.addEventListener("click", () => { setCurrentCase(null); toast("案件の選択を解除しました"); }); }
+renderMenuCase();

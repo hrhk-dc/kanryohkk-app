@@ -50,6 +50,11 @@
 <div id="menuLayer" class="menu-layer hidden-logged-out" aria-hidden="true">
   <div id="menuScrim" class="menu-scrim"></div>
   <nav id="menuPanel" class="menu-panel" aria-label="メニュー">
+    <div id="menuCase" class="menu-case hidden">
+      <span class="menu-case-label">選択中の案件</span>
+      <span class="menu-case-val" id="menuCaseVal"></span>
+      <button type="button" id="menuCaseClear" class="menu-case-clear" aria-label="選択を解除">×</button>
+    </div>
     <!-- もう一方のモードへ行く（一番上）。今開いている方のボタンは出さない -->
     <div class="menu-group menu-go">
       <button class="menu-item menu-go-btn" type="button" data-app-go="ml"><span>Maplistへ</span></button>
@@ -616,6 +621,7 @@
       </div>
     </div>
         <div id="docViewer" class="doc-viewer hidden">
+    <div id="docCase" class="doc-case hidden"></div>
       <button type="button" id="docBack" class="doc-back">← 資料一覧</button>
       <div id="docScroll" class="doc-scroll hidden"></div>
       <iframe id="docFrame" class="doc-frame hidden" title="資料ビューア"></iframe>

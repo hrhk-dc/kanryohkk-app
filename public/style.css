@@ -2228,3 +2228,14 @@ button.home-bar-cell:active { transform: scale(.97); }
 #tab-home .card:not(.home-missing-card) {
   background: linear-gradient(160deg, var(--card-hi) 0%, var(--card) 55%);
 }
+
+/* ---------- 案件の選択 ---------- */
+.case-pick { cursor: pointer; }
+.case-no.sel { background: linear-gradient(135deg, #fbbf24, #f97316); color: #231303; font-weight: 800; }
+.menu-case { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 10px 12px 2px; border: 1px solid rgba(251,191,36,.5); background: rgba(251,191,36,.10); border-radius: 12px; }
+.menu-case.hidden { display: none; }
+.menu-case-label { font-size: 10.5px; color: var(--sub); white-space: nowrap; }
+.menu-case-val { margin-left: auto; font-size: 13.5px; font-weight: 800; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-case-clear { flex: none; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line); background: var(--tile); color: var(--text); cursor: pointer; line-height: 1; }
+.doc-case { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 5; background: rgba(11,13,18,.88); border: 1px solid rgba(251,191,36,.55); color: #fde68a; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 999px; max-width: 62vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-case.hidden { display: none; }
