@@ -1972,3 +1972,13 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 }
 .btn.busy .ic { animation: lookup-spin .8s linear infinite; }
 @keyframes lookup-spin { to { transform: rotate(360deg); } }
+
+/* 訪問リスト：下にスクロールしたとき、上のバーのすぐ下に付いてくる「貼り付け」ボタン（元のボタンが隠れている間だけ） */
+.paste-float {
+  position: fixed; left: max(16px, calc((100% - 724px) / 2)); top: 80px; z-index: 24; margin: 0;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .55);
+  opacity: 0; transform: translateY(-8px); pointer-events: none; visibility: hidden;
+  transition: opacity .18s var(--ease), transform .18s var(--ease), visibility 0s linear .18s;
+}
+.paste-float.show { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .18s var(--ease), transform .18s var(--ease); }
+.paste-float.show:active { transform: scale(.96); }

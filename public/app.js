@@ -1816,6 +1816,17 @@ function setRowStatus(row, text, cls = "") {
   s.setAttribute("aria-busy", busy ? "true" : "false");
   row.querySelector("button[data-relookup]")?.classList.toggle("busy", busy);
 }
+// 住所の欄が、すぐ返す版で入れた値のまま（人が直していない）で、詳しい版がもっと細かい住所（番地まで）を返したら差し替える
+function upgradeAddress(row, quickAddr, info) {
+  const el = row.querySelector('[data-field-id="address"]');
+  if (!el || !quickAddr || !info.address || el.value !== quickAddr || info.address === quickAddr) return 0;
+  const digits = (s) => (String(s).replace(/[0-9０-９一二三四五六七八九十〇]+丁目/, "").match(/[0-9０-９]/g) || []).length;
+  if (digits(info.address) <= digits(quickAddr)) return 0;
+  el.value = info.address;
+  setFieldGuess(row, "address", !!info.addressGuess, "address");
+  updateRowSummary(row);
+  return 1;
+}
 // 読み取りは2段階：
 //  1) すぐ返す版で、店名・住所・地域を入れる（1〜2秒）
 //  2) 続けて、営業時間・電話・業種などを調べて、空欄にだけ足す（入れた店名・住所は上書きしない）
@@ -1833,6 +1844,7 @@ async function lookupRow(row, overwrite = false, phase = "both") {
       quick = await mapsLookup(url, true);
       if (quick.ok) {
         n = applyLookup(row, quick, overwrite);
+        row.dataset.quickAddr = row.querySelector('[data-field-id="address"]')?.value === quick.address ? quick.address : "";
         if (phase === "quick") { setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などは続けて調べます）`, "ok"); return quick; }
         setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・") || "読み取りました"}（営業時間・電話などを調べています…）`, "ok busy");
       } else if (/URLではありません|短縮URL/.test(quick.error || "")) {
@@ -1852,6 +1864,8 @@ async function lookupRow(row, overwrite = false, phase = "both") {
     }
     // 2段階目は、1段階目で入れた欄を上書きしない（空欄にだけ足す）
     n += applyLookup(row, info, overwrite && !quick?.ok);
+    // ただし住所は、1段階目が町名までで、2段階目で番地まで分かったときは差し替える（人が直していなければ）
+    n += upgradeAddress(row, row.dataset.quickAddr || quick?.address || "", info);
     const what = [info.name, info.area, info.category && `業種：${info.category}${info.categorySource ? `（${info.categorySource}）` : ""}`].filter(Boolean).join("・");
     const note = (info.notes || []).join(" / ");
     setRowStatus(row, `${what || "読み取りました"}${n ? `（${n}項目を入力）` : "（空欄はありませんでした）"}${note ? `　※${note}` : ""}`, "ok");
@@ -1912,6 +1926,41 @@ $("#bulkPaste").addEventListener("click", async () => {
   box.value = box.value.trim() ? `${box.value.trim()}\n${text}` : text;
   await runBulkAdd();
 });
+// 下にスクロールして「貼り付け」ボタンが上のバーの裏に隠れたら、同じボタンを上のバーのすぐ下に付いてこさせる
+(() => {
+  const orig = $("#bulkPaste");
+  const form = $("#visitForm");
+  if (!orig || !form) return;
+  const fab = document.createElement("button");
+  fab.type = "button";
+  fab.id = "bulkPasteFloat";
+  fab.className = "btn small primary paste-float";
+  fab.innerHTML = orig.innerHTML;
+  fab.setAttribute("aria-hidden", "true");
+  fab.tabIndex = -1;
+  fab.addEventListener("click", () => orig.click());
+  document.body.appendChild(fab);
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const bar = document.querySelector(".topbar");
+    const top = bar ? bar.getBoundingClientRect().bottom : 0;
+    const shown = orig.offsetParent !== null; // 訪問リストの画面が開いていて、貼り付け欄が見えるとき
+    const r = orig.getBoundingClientRect();
+    const f = form.getBoundingClientRect();
+    const on = shown && r.bottom < top + 4 && f.bottom > top + 120;
+    fab.style.top = `${Math.round(top + 10)}px`;
+    if (on !== fab.classList.contains("show")) {
+      fab.classList.toggle("show", on);
+      fab.setAttribute("aria-hidden", on ? "false" : "true");
+      fab.tabIndex = on ? 0 : -1;
+    }
+  };
+  const req = () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } };
+  addEventListener("scroll", req, { passive: true });
+  addEventListener("resize", req);
+  document.addEventListener("click", () => setTimeout(req, 50)); // タブの切り替えなど
+})();
 // 貼り付けた瞬間に自動で読み取る（ボタンを押さなくてもOK）
 $("#bulkLinks").addEventListener("paste", () => setTimeout(() => {
   if (splitLinks($("#bulkLinks").value).length) runBulkAdd();
