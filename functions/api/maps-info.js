@@ -14,12 +14,14 @@ import { quickInfo, parseMapsUrl, pickShop, industryOfLookup, splitNameAndAddres
 import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
 import { osmLevel } from "../../lib/jp-geocode.js";
+import { withAddrLines, nearestAddress, detailAddress, gsiReverseTown, hasNumber } from "../../lib/house-number.js";
 
 // 外のサービスを呼ぶときの時間の上限（ミリ秒）。超えたら、その手順はあきらめて次へ進む
 const NOMINATIM_MS = 4000;
 const OVERPASS_MS = 5000;
 const EXPAND_MS = 5000;
 const QUICK_REV_MS = 2500;
+const GSI_MS = 3000;
 const timedFetch = (ms) => (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
 
 async function handle(req) {
@@ -97,6 +99,7 @@ async function handle(req) {
     let rev = null;
     let shop = null;
     let shopTags = null;
+    let nearEls = [];
     if (out.lat != null && out.lng != null) {
       // 2) 座標 → 都道府県・市・区・町・番地（Nominatim）。近くの店の名前や表示名は使わない
       try {
@@ -111,13 +114,15 @@ async function handle(req) {
       try {
         // 座標がリンクにあるときは150m。店名・住所から探した目安の座標のときは400m（店の照合は店名が合うものだけなので、広げても別の店は使わない）
         const radius = geocoded ? 400 : 150;
-        const key = `https://cache.local/osm-near/v3?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}&r=${radius}`;
+        const key = `https://cache.local/osm-near/v4?k=${out.lat.toFixed(5)},${out.lng.toFixed(5)}&r=${radius}`;
         const near = await cachedSearch({ cache, key, run: async () => {
           // 待ちすぎないよう、ミラーは2つまで・1つ5秒まで
-          const els = await overpassFetch(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius }), timedFetch(OVERPASS_MS), OVERPASS_MIRRORS.slice(0, 2));
+          // 同じ問い合わせで、座標のすぐ近く（30m）の番地の付いた建物・点も取る（住所を番地まで補うため）
+          const els = await overpassFetch(withAddrLines(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius }), out.lat, out.lng), timedFetch(OVERPASS_MS), OVERPASS_MIRRORS.slice(0, 2));
           return { els: els.map((e) => ({ el: e, tags: e.tags || {} })) };
         } }, hits);
-        const shops = shopsOfElements(near.data.els.map((x) => x.el));
+        nearEls = near.data.els.map((x) => x.el);
+        const shops = shopsOfElements(nearEls);
         // リンクに店名が無く、座標も店名・住所から探した目安のときは、近い店を「この店」とはしない（別の店の名前・業種を流用しない）
         const s = !parts.name && geocoded ? null : pickShop(shops, parts.name, out.lat, out.lng);
         if (s) {
@@ -147,6 +152,24 @@ async function handle(req) {
     out.address = ad.address;
     out.addressSource = ad.source;
     out.addressGuess = ad.guess;
+    // 5b) 住所が町名・丁目までで番地が無いとき（リンクに住所が書かれていない店のページなど）：
+    //     座標のすぐ近く（30m以内）の建物の番地で「◯丁目◯番◯号」まで補う。町名は OSM → Nominatim → 国土地理院の順
+    if (!(parts.address || nm.addressText) && !hasNumber(out.address) && out.lat != null && rev) {
+      const near = nearestAddress(nearEls, out.lat, out.lng);
+      let gsiTown = "";
+      if (!rev.town) { try { gsiTown = await gsiReverseTown(out.lat, out.lng, timedFetch(GSI_MS)); } catch { /* 町名なし */ } }
+      const d = detailAddress({ rev, near, gsiTown });
+      if (d) {
+        out.address = d.address;
+        out.addressSource = `近くの建物の番地から（${d.dist}m・目安）`;
+        out.addressGuess = true;
+      } else if (gsiTown && (rev.prefecture || rev.city)) {
+        // 番地は取れなかったが、町丁目は国土地理院で分かった
+        out.address = [rev.prefecture, rev.city, rev.ward, gsiTown].filter(Boolean).join("");
+        out.addressSource = "座標から引いた住所（町丁目は国土地理院）";
+        out.addressGuess = true;
+      }
+    }
     if (!out.prefecture && ad.address) Object.assign(out, splitAddress(ad.address), { town: out.town });
 
     // 6) 業種：見つかった店のジャンル → チェーン名 → 店名の言葉 → その他（店名は、住所を除いたものを使う）
