@@ -3,12 +3,24 @@
 //
 // 短縮リンク（maps.app.goo.gl・goo.gl/maps）は、Googleのリダイレクトをたどって長いURLにしてから読む（lib/maps-url.js）。
 //   長いURLは、通信せずそのまま読む。
-import { overpassQuery, overpassFetch, shopsOfElements, hoursText } from "../../lib/osm.js";
+//
+// ?quick=1：すぐ返す版。短縮リンクを長くして、リンクに書かれた店名・住所・座標を読む。リンクに住所が無いときだけ
+//   座標から住所を1回引く（2.5秒まで）。店のデータ（Overpass）は見ない。
+//   画面はまずこれで店名・住所を入れ、営業時間・電話などは通常版（?quick なし）で後から空欄に足す。
+// 通常版も、外のサービス（Nominatim・Overpass）が遅いときに待ちすぎないよう、1回ごとに時間の上限を付けている。
+import { overpassQuery, overpassFetch, shopsOfElements, hoursText, OVERPASS_MIRRORS } from "../../lib/osm.js";
 import { expandMapsUrl, isMapsUrl } from "../../lib/maps-url.js";
-import { parseMapsUrl, pickShop, industryOfLookup, splitNameAndAddress, splitAddress, composeAddress, resolveName } from "../../lib/maps-lookup.js";
+import { quickInfo, parseMapsUrl, pickShop, industryOfLookup, splitNameAndAddress, splitAddress, composeAddress, resolveName } from "../../lib/maps-lookup.js";
 import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
 import { osmLevel } from "../../lib/jp-geocode.js";
+
+// 外のサービスを呼ぶときの時間の上限（ミリ秒）。超えたら、その手順はあきらめて次へ進む
+const NOMINATIM_MS = 4000;
+const OVERPASS_MS = 5000;
+const EXPAND_MS = 5000;
+const QUICK_REV_MS = 2500;
+const timedFetch = (ms) => (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
 
 async function handle(req) {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -21,12 +33,28 @@ async function handle(req) {
     // 短縮URL（maps.app.goo.gl など）は、リダイレクトをたどって長いURLにしてから読む。長いURLはそのまま
     let link = given;
     try {
-      link = (await expandMapsUrl(given)).url;
+      link = (await expandMapsUrl(given, timedFetch(EXPAND_MS))).url;
     } catch (e) {
       return new Response(JSON.stringify({ ok: false, finalUrl: given, notes: [], error: e.message }), { status: 200, headers });
     }
 
     const info = parseMapsUrl(link);
+    if (new URL(req.url).searchParams.get("quick")) {
+      const q = quickInfo(info);
+      // リンクに住所が無く座標だけのとき（店のページのリンクはふつうこの形）は、座標から住所を1回だけ引く（2.5秒まで。
+      // 通常版と同じ保存の鍵なので、後から来る通常版はこの結果を使い回す）。間に合わなければ住所は通常版にまかせる
+      if (!q.address && q.lat != null && q.lng != null) {
+        try {
+          const c = typeof caches !== "undefined" ? caches.default : null;
+          const a = await cachedSearch({ cache: c, key: `https://cache.local/nominatim-addr/v3?k=${q.lat.toFixed(5)},${q.lng.toFixed(5)}`, run: () => reverseAddressOsm(q.lat, q.lng, timedFetch(QUICK_REV_MS)) });
+          const ad = composeAddress({ rev: a.data, tags: null, text: "" });
+          Object.assign(q, { prefecture: a.data.prefecture || "", city: a.data.city || "", ward: a.data.ward || "", address: ad.address, addressSource: ad.source, addressGuess: ad.guess });
+          q.area = [q.prefecture, q.city, q.ward].filter(Boolean).join("");
+        } catch { /* 住所は通常版で */ }
+      }
+      const found = !!(q.name || q.address || q.lat != null);
+      return new Response(JSON.stringify({ ok: found, quick: true, ...q, finalUrl: link, notes: [], error: found ? "" : "このリンクから店舗の情報を読み取れませんでした" }), { status: 200, headers });
+    }
     const notes = [];
     const cache = typeof caches !== "undefined" ? caches.default : null;
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +75,7 @@ async function handle(req) {
       for (const q of tries) {
         try {
           if (!geocoded && tries.indexOf(q) > 0) await pause(1100); // Nominatim は1秒に1回まで
-          const g = await cachedSearch({ cache, key: `https://cache.local/nominatim-q/v1?q=${encodeURIComponent(q)}`, run: () => geocodeOsm(q) }, hits);
+          const g = await cachedSearch({ cache, key: `https://cache.local/nominatim-q/v1?q=${encodeURIComponent(q)}`, run: () => geocodeOsm(q, timedFetch(NOMINATIM_MS)) }, hits);
           if (g.data && Number.isFinite(g.data.lat)) {
             out.lat = g.data.lat; out.lng = g.data.lng; geocoded = true;
             geoLevel = osmLevel(g.data.kind);
@@ -73,7 +101,7 @@ async function handle(req) {
       // 2) 座標 → 都道府県・市・区・町・番地（Nominatim）。近くの店の名前や表示名は使わない
       try {
         if (geocoded) await pause(1100);
-        const a = await cachedSearch({ cache, key: `https://cache.local/nominatim-addr/v3?k=${out.lat.toFixed(5)},${out.lng.toFixed(5)}`, run: () => reverseAddressOsm(out.lat, out.lng) }, hits);
+        const a = await cachedSearch({ cache, key: `https://cache.local/nominatim-addr/v3?k=${out.lat.toFixed(5)},${out.lng.toFixed(5)}`, run: () => reverseAddressOsm(out.lat, out.lng, timedFetch(NOMINATIM_MS)) }, hits);
         rev = a.data;
         Object.assign(out, { prefecture: rev.prefecture, city: rev.city, ward: rev.ward, town: rev.town });
       } catch { notes.push("住所（県・市区）を取得できませんでした"); }
@@ -85,7 +113,8 @@ async function handle(req) {
         const radius = geocoded ? 400 : 150;
         const key = `https://cache.local/osm-near/v3?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}&r=${radius}`;
         const near = await cachedSearch({ cache, key, run: async () => {
-          const els = await overpassFetch(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius }));
+          // 待ちすぎないよう、ミラーは2つまで・1つ5秒まで
+          const els = await overpassFetch(overpassQuery({ center: { lat: out.lat, lng: out.lng }, radius }), timedFetch(OVERPASS_MS), OVERPASS_MIRRORS.slice(0, 2));
           return { els: els.map((e) => ({ el: e, tags: e.tags || {} })) };
         } }, hits);
         const shops = shopsOfElements(near.data.els.map((x) => x.el));
