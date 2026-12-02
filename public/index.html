@@ -29,10 +29,9 @@
     </div>
     <button id="installBtn" class="btn primary small hidden" type="button">アプリをインストール</button>
   </div>
-  <!-- 元に戻す・やり直す（完了報告のときだけ。タイトルの下に並べ、上のバーと一緒に隠れる・出る） -->
-  <div id="histBar" class="hist-bar hidden-logged-out" role="group" aria-label="元に戻す・やり直す・地図で見る">
-    <button id="undoBtn" class="hist-btn" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5L4.5 10.5l4 4"/><path d="M4.5 10.5h10a5 5 0 010 10H11"/></svg><span>元に戻す</span></button>
-    <button id="redoBtn" class="hist-btn" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 6.5l4 4-4 4"/><path d="M19.5 10.5h-10a5 5 0 000 10H13"/></svg><span>やり直す</span></button>
+  <!-- 地図で見る（完了報告のときだけ。タイトルの下の右端に置き、上のバーと一緒に隠れる・出る）。
+       削除したものの復元は、右上のメニューの「ゴミ箱」から -->
+  <div id="histBar" class="hist-bar hidden-logged-out" role="group" aria-label="地図で見る">
     <!-- 地図で見る：予定のお店を番号つきのピンで地図に出す（並び替え・ルート組み）。右端に置く -->
     <button id="mapViewBtn" class="hist-btn hist-map" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></svg><span>地図で見る</span></button>
   </div>
@@ -68,6 +67,8 @@
     </div>
     <div class="menu-sep ml-only" role="separator"></div>
     <div class="menu-group">
+      <!-- ゴミ箱：削除した訪問先・完了報告を7日間残し、ここから元に戻せる（メンバーだけ。マップリストからも開ける） -->
+      <button class="menu-item hidden" type="button" data-menu-tab="trash" id="menuTrash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v6M13.8 10.5v6"/></svg><span>ゴミ箱</span><span id="trashCount" class="menu-count hidden"></span></button>
       <button class="menu-item dc-only-menu" type="button" data-menu-tab="about"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/></svg><span>このアプリについて</span></button>
       <button id="copyAppLink" class="menu-item" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg><span>リンクをコピー</span></button>
       <button id="myNameLabel" class="menu-item" type="button" title="自分の名前（担当者名の自動入力）"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></svg><span>名前を設定</span></button>
@@ -412,6 +413,15 @@
       </div>
     </div>
 
+    <!-- ゴミ箱（右上の三本線メニューから開く）：削除した訪問先・完了報告を7日間残す -->
+    <div id="tab-trash" class="tab-panel hidden">
+      <div class="card trash">
+        <h2>ゴミ箱</h2>
+        <p class="trash-lead">削除した訪問先と完了報告は、ここに7日間残ります。7日経つと完全に削除されます。それまでは「元に戻す」で元の場所に戻せます。</p>
+        <div id="trashList"></div>
+      </div>
+    </div>
+
     <!-- このアプリについて（右上の三本線メニューから開く。ログインしている人だけ） -->
     <div id="tab-about" class="tab-panel hidden">
       <div class="card about">
@@ -434,6 +444,7 @@
           <dt>訪問リスト</dt><dd>翌日に回る訪問先を作ります。Googleマップのリンクを貼ると、店舗名や住所が自動で入ります。</dd>
           <dt>報告一覧</dt><dd>これまでの報告を並べます。キーワード・結果・担当者で絞り込めます。</dd>
           <dt>集計</dt><dd>期間ごとの訪問・報告・成約の数と成約率を、担当者別・地域別に見られます。（管理者のみ。右上のメニューから開きます）</dd>
+          <dt>ゴミ箱</dt><dd>削除した訪問先と完了報告が7日間残ります。ここから元に戻せます。7日経つと完全に削除されます。（右上のメニューから開きます）</dd>
           <dt>管理</dt><dd>メンバーの追加、入力項目（フォーマット）の編集、CSVのダウンロードができます。（管理者のみ。右上のメニューから開きます）</dd>
         </dl>
 

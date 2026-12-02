@@ -968,10 +968,10 @@
   }
 
   async function removeFrom(id, src) {
-    if (!window.confirm('この店を外しますか？')) return;
+    if (!window.confirm('この店を外しますか？（ゴミ箱に7日間残り、その間は元に戻せます）')) return;
     try {
-      await D.visits.remove(id); // 訪問リストでも後で訪問でも、同じ visits から外す
-      toast('外しました');
+      await D.visits.remove(id); // 訪問リストでも後で訪問でも、同じ visits から外す（ゴミ箱へ）
+      toast('外しました（ゴミ箱から7日間は元に戻せます）');
     } catch (e) {
       toast((e && e.message) || '外せませんでした。もう一度お試しください');
     }
