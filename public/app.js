@@ -4120,7 +4120,7 @@ function makerApplyCase() {
   const todayStr = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const addDays = (dateStr, days) => { const p = String(dateStr).split("-"); if (p.length !== 3) return ""; const d = new Date(+p[0], +p[1] - 1, +p[2] + days); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const parseAmt = (str) => { const t = String(str || "").replace(/[^0-9.-]/g, ""); if (t === "" || t === "-" || t === ".") return null; const n = Number(t); return isNaN(n) ? null : n; };
-  const splitTax = (total) => { const net = Math.floor(total / 1.1); return { net, tax: total - net }; };
+  const splitTax = (total) => { const net = Math.floor((total * 10) / 11); return { net, tax: total - net }; };
   const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const yen = (n) => (n < 0 ? "-¥" : "¥") + fmt(Math.abs(n));
   const q = (root, name) => root.querySelector('[name="' + name + '"]');
