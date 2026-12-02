@@ -3991,17 +3991,17 @@ window.dcVisitBridge = {
     scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
     try {
       await loadPdfJs();
-      let buf;
-      try {
-        const r = await fetch(url);
+      const fetchPdf = async (u) => {
+        const r = await fetch(u);
         if (!r.ok) throw new Error("fetch");
-        buf = await r.arrayBuffer();
-      } catch (e1) {
-        if (!altUrl) throw e1;
-        const r2 = await fetch(altUrl);
-        if (!r2.ok) throw e1;
-        buf = await r2.arrayBuffer();
-      }
+        const b = await r.arrayBuffer();
+        const head = new Uint8Array(b.slice(0, 4));
+        if (!(head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46)) throw new Error("not-pdf");
+        return b;
+      };
+      let buf;
+      try { buf = await fetchPdf(url); }
+      catch (e1) { if (!altUrl) throw e1; buf = await fetchPdf(altUrl); }
       const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
       const W = scroll.clientWidth || window.innerWidth;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
