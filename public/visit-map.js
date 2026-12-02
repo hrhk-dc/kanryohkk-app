@@ -3,12 +3,14 @@
 // 地図は Leaflet＋OpenStreetMap（無料。Google の有料APIは使わない）。
 // 並び替え：予定の順 ／ ルート順（移動が短くなる順。端末の中で計算）。
 // 店の位置：Googleマップの長いリンク → そのまま座標を読む。短縮リンク → /api/maps-info?pos=1 で長いリンクにして読む。
-//           リンクが無い店 → 住所から探す（/api/ml-geocode）。一度わかった位置は、この端末に覚えておく。
+//           登録された住所 → /api/ml-geocode（国土地理院の住所検索 → OpenStreetMap。どちらも無料）で番地・町名まで探す。
+//           市町村までしか分からない店は、ピンを立てず「位置が不明」に出す（市の真ん中に重なって、番号が隠れるのを防ぐ）。
+//           一度わかった位置は、この端末に覚えておく。
 import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl } from "./visit-route.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-const POS_KEY = "dc-visit-pos-v1";
+const POS_KEY = "dc-visit-pos-v2"; // v1 は市の真ん中の位置が混ざっているので使わない
 const SORTS = [["plan", "予定の順"], ["route", "ルート順"]];
 const IC = {
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
@@ -22,6 +24,7 @@ const IC = {
   down: '<path d="M6 9.5l6 6 6-6"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
   cal: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+  pinq: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><path d="M10.2 8.6a1.9 1.9 0 113 1.5c-.8.5-1.2.9-1.2 1.7M12 14.2v.1"/>',
   edit: '<path d="M5 19l1-4L16.5 4.5l3 3L9 18z"/><path d="M14 7l3 3"/>',
 };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ""}</svg>`;
@@ -52,7 +55,7 @@ const readCache = () => { try { return JSON.parse(localStorage.getItem(POS_KEY) 
 function saveCache(key, pos) {
   try {
     const c = readCache();
-    c[key] = { lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6), approx: !!pos.approx, t: Date.now() };
+    c[key] = { lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6), approx: !!pos.approx, level: pos.level || "", t: Date.now() };
     const keys = Object.keys(c);
     if (keys.length > 1000) keys.sort((a, b) => c[a].t - c[b].t).slice(0, keys.length - 1000).forEach((k) => delete c[k]);
     localStorage.setItem(POS_KEY, JSON.stringify(c));
@@ -80,49 +83,66 @@ const linkQ = limiter(3);
 const geoQ = limiter(1, 1100);
 const pending = new Map(); // 同じ店を二重に調べない
 
+const RANK = { city: 1, town: 2, addr: 3 };
+const rank = (p) => (p ? RANK[p.level] || 0 : 0);
+const asPos = (j, level) => ({ lat: j.lat, lng: j.lng, level, approx: level !== "addr" });
+
+// 通信の失敗は例外（見つからなかったことにしない）。見つからなければ null
 async function lookupLink(url) {
   const r = await fetch(`/api/maps-info?pos=1&url=${encodeURIComponent(url)}`);
-  const j = await r.json().catch(() => ({}));
-  return j && j.ok && okPos(j) ? { lat: j.lat, lng: j.lng, approx: !!j.approx } : null;
+  const j = await r.json();
+  if (!j || !j.ok || !okPos(j)) return null;
+  return asPos(j, j.level || (j.approx ? "town" : "addr"));
 }
-async function lookupText(q) {
-  const r = await fetch("/api/ml-geocode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q }) });
-  const j = await r.json().catch(() => ({}));
-  return j && j.ok && okPos(j) ? { lat: j.lat, lng: j.lng, approx: true } : null;
+async function postGeocode(body) {
+  const r = await fetch("/api/ml-geocode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 404) return null;
+  const j = await r.json();
+  if (!r.ok) throw new Error(j?.error || "geocode");
+  return j && j.ok && okPos(j) ? j : null;
 }
+const lookupAddr = async (addr, area) => { const j = await postGeocode({ addr, area }); return j ? asPos(j, j.level || "town") : null; };
+const lookupText = async (q) => { const j = await postGeocode({ q }); return j ? asPos(j, j.level === "addr" ? "addr" : j.level || "city") : null; };
+
+const posKey = (v, h) => {
+  const url = normUrl(h.mapsUrlOf(v)), addr = h.addrText(v).trim();
+  return url || addr ? `k:${url}|${addr}|${addr ? h.placeOf(v) : ""}` : (h.addrQuery(v) ? `q:${h.addrQuery(v)}` : "");
+};
+const missMemo = new Map(); // この起動のあいだ、見つからなかった店を何度も調べない（通信の失敗は覚えない）
 
 /** 訪問の位置を調べる。すぐ分かるもの（長いリンク・覚えている位置）は同期で返す */
 function knownPos(v, h) {
   const url = h.mapsUrlOf(v);
   if (url) {
     const c = coordsFromMapsUrl(url);
-    if (c) return c;
-    const hit = readCache()[`u:${normUrl(url)}`];
-    if (okPos(hit)) return hit;
+    if (c) return { ...c, level: "addr", approx: false };
   }
-  const q = h.addrQuery(v);
-  if (q) {
-    const hit = readCache()[`q:${q}`];
-    if (okPos(hit)) return hit;
-  }
-  return null;
+  const key = posKey(v, h);
+  const hit = key ? readCache()[key] : null;
+  return okPos(hit) && RANK[hit.level] >= 2 ? hit : null;
 }
+const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || "";
+
+/**
+ * 位置を調べる → { pos } か { why }
+ * why：noaddr＝住所もリンクも無い / rough＝市町村までしか分からない / notfound＝見つからない / error＝通信の失敗
+ */
 function findPos(v, h) {
-  const url = h.mapsUrlOf(v);
-  const q = h.addrQuery(v);
-  const key = url ? `u:${normUrl(url)}` : q ? `q:${q}` : "";
-  if (!key) return Promise.resolve(null);
+  const key = posKey(v, h);
+  if (!key) return Promise.resolve({ why: "noaddr" });
+  if (missMemo.has(key)) return Promise.resolve({ why: missMemo.get(key) });
   if (pending.has(key)) return pending.get(key);
+  const url = h.mapsUrlOf(v), addr = h.addrText(v).trim(), q = h.addrQuery(v);
   const p = (async () => {
-    let pos = null;
-    if (url) { try { pos = await linkQ(() => lookupLink(url)); } catch { /* 住所で探す */ } }
-    if (!pos && q) {
-      const hit = readCache()[`q:${q}`];
-      if (okPos(hit)) pos = hit;
-      else { try { pos = await geoQ(() => lookupText(q)); if (pos) saveCache(`q:${q}`, pos); } catch { /* 見つからない */ } }
-    }
-    if (pos && url) saveCache(`u:${normUrl(url)}`, pos);
-    return pos;
+    let best = null, failed = false;
+    const take = (c) => { if (c && rank(c) > rank(best)) best = c; };
+    if (url) { try { take(await linkQ(() => lookupLink(url))); } catch { failed = true; } }
+    if (rank(best) < 3 && addr) { try { take(await geoQ(() => lookupAddr(addr, h.placeOf(v)))); } catch { failed = true; } }
+    if (!best && !addr && !url && q) { try { take(await geoQ(() => lookupText(q))); } catch { failed = true; } }
+    if (rank(best) >= 2) { saveCache(key, best); return { pos: best }; }
+    const why = !addr && !url ? "noaddr" : best ? "rough" : failed ? "error" : "notfound";
+    if (why !== "error") missMemo.set(key, why);
+    return { why };
   })();
   pending.set(key, p);
   p.finally(() => setTimeout(() => pending.delete(key), 0));
@@ -153,6 +173,7 @@ function buildDom() {
       </div>
       <div class="seg vm-sets" id="vmSets"></div>
     </header>
+    <button type="button" class="vm-miss-chip hidden" id="vmMissChip" data-vm="miss"></button>
     <div class="vm-fabs" id="vmFabs">
       <button type="button" class="vm-icon-btn" data-vm="zin" aria-label="拡大">${ic("plus")}</button>
       <button type="button" class="vm-icon-btn" data-vm="zout" aria-label="縮小">${ic("minus")}</button>
@@ -219,6 +240,13 @@ function noteText(list) {
   return h.esc(parts.join(" "));
 }
 
+const WHY = {
+  noaddr: "住所もGoogleマップのリンクも入っていません。住所を入れると地図に出ます",
+  rough: "住所から市町村までしか分かりませんでした。町名・番地まで入れると地図に出ます",
+  notfound: "この住所が地図で見つかりませんでした。住所の書き方を確かめてください",
+  error: "通信がうまくいかず、場所を調べられませんでした。地図を開き直すと、もう一度調べます",
+};
+
 const pinHtml = (n, r) => `<span class="vm-pin${String(n).length > 1 ? " two" : ""}${S.sel === r.v.id ? " on" : ""}${r.done ? " done" : ""}${r.pos?.approx ? " approx" : ""}">${n}</span>`;
 
 function legText(list, i) {
@@ -265,8 +293,20 @@ function render() {
     </li>`;
   }).join("");
   const miss = S.rows.filter((r) => !r.pos && !r.busy);
+  const chip = $("#vmMissChip");
+  if (chip) {
+    chip.classList.toggle("hidden", !miss.length);
+    chip.innerHTML = `${ic("pinq")}<span>位置が不明 ${miss.length}件</span>`;
+  }
   $("#vmMiss").innerHTML = miss.length
-    ? `<p class="vm-miss-head">地図に出せないお店（${miss.length}件）</p><ul class="vm-miss">${miss.map((r) => `<li><b>${h.esc(h.shopOf(r.v) || "（店舗名なし）")}</b><small>Googleマップのリンクか住所を入れると、地図に出ます</small></li>`).join("")}</ul>`
+    ? `<p class="vm-miss-head">位置が不明なお店（${miss.length}件）</p><ul class="vm-miss">${miss.map((r) => {
+      const v = r.v, t = [curSet()?.showDate && S.ctx.dateText ? S.ctx.dateText(v) : "", h.timeText(v)].filter(Boolean).join(" ");
+      const can = S.ctx.onEdit && S.ctx.canEdit && S.ctx.canEdit(v);
+      return `<li data-vm-pick="${h.esc(v.id)}"><span class="vm-no q">?</span><div class="vm-li-main"><b>${h.esc(h.shopOf(v) || "（店舗名なし）")}</b>
+        <small>${[t, h.addrText(v) || h.placeOf(v)].filter(Boolean).map(h.esc).join(" · ")}</small>
+        <small class="vm-why">${h.esc(WHY[r.why] || WHY.notfound)}</small></div>
+        ${can && r.why !== "error" ? `<button type="button" class="btn small ghost" data-vm-edit="${h.esc(v.id)}">住所を直す</button>` : ""}</li>`;
+    }).join("")}</ul>`
     : "";
   if (!S.rows.length) $("#vmList").innerHTML = `<li class="vm-empty">この一覧に訪問はありません。上の切り替えで、ほかの一覧も見られます。</li>`;
 
@@ -296,7 +336,8 @@ function renderCard(list, no) {
         <div class="vm-card-name">${h.esc(h.shopOf(v) || "（店舗名なし）")}</div>
         <div class="vm-card-sub">${[h.placeOf(v), h.industryOf(v), h.personOf(v)].filter(Boolean).map(h.esc).join(" · ")}</div>
         ${addr || dist ? `<div class="vm-card-sub">${[addr, dist].filter(Boolean).map(h.esc).join(" · ")}</div>` : ""}
-        ${r.pos?.approx ? `<div class="vm-card-sub vm-approx">ピンの位置は住所からの目安です</div>` : ""}
+        ${r.pos?.approx ? `<div class="vm-card-sub vm-approx">番地までは分からず、ピンは町名・丁目あたりの目安です</div>` : ""}
+        ${!r.pos && !r.busy ? `<div class="vm-card-sub vm-approx">位置が不明：${h.esc(WHY[r.why] || WHY.notfound)}</div>` : ""}
       </div>
       <button type="button" class="vm-icon-btn sm" data-vm="unsel" aria-label="お店の情報を閉じる">${ic("close")}</button>
     </div>
@@ -342,7 +383,7 @@ async function editDate(id, value) {
 function renderActions(list = ordered()) {
   const box = $("#vmActions");
   if (!box) return;
-  const toggle = `<button type="button" class="btn small ghost" data-vm="sheet">${ic(S.sheetOpen ? "down" : "up")}${S.sheetOpen ? "一覧を閉じる" : `一覧を見る（${list.length}件）`}</button>`;
+  const toggle = `<button type="button" class="btn small ghost" data-vm="sheet">${ic(S.sheetOpen ? "down" : "up")}${S.sheetOpen ? "一覧を閉じる" : `一覧を見る（${S.rows.length}件）`}</button>`;
   const nav = list.length ? navUrl(list.map((r) => r.pos)) : "";
   box.innerHTML = `${toggle}${nav ? `<a class="btn small" href="${S.ctx.h.esc(nav)}" target="_blank" rel="noopener">${ic("nav")}この順でナビ${list.length > 10 ? "（10番まで）" : ""}</a>` : ""}`;
 }
@@ -355,9 +396,21 @@ function renderPins(list) {
     const pts = (S.sort === "route" && S.me ? [S.me] : []).concat(list.map((r) => r.pos)).map((p) => [p.lat, p.lng]);
     L.polyline(pts, { color: "#00e5ff", weight: 4, opacity: .85, dashArray: "2 8", lineCap: "round", interactive: false }).addTo(S.layer);
   }
+  // 同じ場所（同じ建物・同じ街区）のお店は、ピンが重なって番号が隠れないように、少しずつ横にずらして並べる
+  const spot = (p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+  const groups = new Map();
+  list.forEach((r) => { const k = spot(r.pos); groups.set(k, (groups.get(k) || []).concat(r)); });
+  const shift = (r) => {
+    const g = groups.get(spot(r.pos));
+    if (!g || g.length < 2) return [0, 0];
+    const k = g.indexOf(r), n = g.length, rad = n === 2 ? 19 : 16 + n * 2;
+    const a = -Math.PI / 2 + (2 * Math.PI * k) / n + (n === 2 ? Math.PI / 2 : 0);
+    return [Math.round(Math.cos(a) * rad), Math.round(Math.sin(a) * rad)];
+  };
   list.forEach((r, i) => {
+    const [dx, dy] = shift(r);
     const m = L.marker([r.pos.lat, r.pos.lng], {
-      icon: L.divIcon({ className: "vm-pin-wrap", html: pinHtml(i + 1, r), iconSize: [34, 34], iconAnchor: [17, 17] }),
+      icon: L.divIcon({ className: "vm-pin-wrap", html: pinHtml(i + 1, r), iconSize: [34, 34], iconAnchor: [17 - dx, 17 - dy] }),
       keyboard: false, title: S.ctx.h.shopOf(r.v) || "", riseOnHover: true,
       zIndexOffset: S.sel === r.v.id ? 1000 : 0,
     }).addTo(S.layer);
@@ -427,6 +480,12 @@ function onClick(e) {
     case "me": locate(true); break;
     case "sheet": setSheet(!S.sheetOpen); break;
     case "unsel": S.sel = null; render(); break;
+    case "miss": {
+      setSheet(true);
+      const m = $("#vmMiss");
+      setTimeout(() => m && m.scrollIntoView && m.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+      break;
+    }
   }
 }
 
@@ -500,17 +559,19 @@ function loadRows() {
   S.rows = list.map((v) => {
     const prev = old.get(v.id);
     const same = prev && h.mapsUrlOf(prev.v) === h.mapsUrlOf(v) && h.addrQuery(prev.v) === h.addrQuery(v);
-    return { v, done: h.isDone(v), pos: same ? prev.pos : knownPos(v, h), busy: false };
+    const pos = same ? prev.pos : knownPos(v, h);
+    return { v, done: h.isDone(v), pos, why: pos ? "" : same ? prev.why : knownMiss(v, h), busy: false };
   });
   if (S.sel && !S.rows.some((r) => r.v.id === S.sel)) S.sel = null;
-  const todo = S.rows.filter((r) => !r.pos && (h.mapsUrlOf(r.v) || h.addrQuery(r.v)));
+  const todo = S.rows.filter((r) => !r.pos && !r.why);
   const gen = ++S.gen;
   S.resolving = todo.length;
   todo.forEach((r) => {
     r.busy = true;
-    findPos(r.v, h).then((pos) => {
+    findPos(r.v, h).then((res) => {
       r.busy = false;
-      if (pos) r.pos = pos;
+      r.pos = res.pos || null;
+      r.why = res.why || "";
       if (!S.open || gen !== S.gen) return;
       S.resolving = Math.max(0, S.resolving - 1);
       if (!S.resolving && !S.fitted) { S.fitted = true; scheduleRender(); setTimeout(() => fitAll(), 60); }
