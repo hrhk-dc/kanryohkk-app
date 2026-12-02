@@ -3739,7 +3739,9 @@ function setMlActive(name) {
 // 下のタブ（マップリストの4つ）を押したら、マップリストの画面を切り替える
 document.getElementById("mainNav")?.addEventListener("click", (e) => {
   const b = e.target.closest(".ml-tab");
-  if (!b || curApp !== "ml" || !window.mlActions) return;
+  if (!b || curApp !== "ml") return;
+  if (b.dataset.mlNav === "home") { dcTabName = "home"; window.dcSwitchApp("dc"); return; }
+  if (!window.mlActions) return;
   setMlActive(b.dataset.mlNav);
   window.mlActions.go(b.dataset.mlNav);
 });
