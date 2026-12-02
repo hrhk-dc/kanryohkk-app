@@ -4,7 +4,7 @@ import {
   signInWithRedirect, getRedirectResult, GoogleAuthProvider, signOut, sendEmailVerification, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, setDoc, collection, addDoc, updateDoc, deleteDoc,
+  getFirestore, doc, setDoc, collection, addDoc, updateDoc, deleteDoc, deleteField,
   onSnapshot, query, orderBy, serverTimestamp, writeBatch, runTransaction, getDoc, getDocsFromServer, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
@@ -89,6 +89,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 /* ---------- アイコン（絵文字は使わない。線のアイコンで統一。DESIGN.md 参照） ---------- */
 const ICON_PATHS = {
+  undo: '<path d="M8.5 6.5L4.5 10.5l4 4"/><path d="M4.5 10.5h10a5 5 0 010 10H11"/>',
   user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/>',
   users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M2.8 19.5c1-3 3.3-4.6 6.2-4.6s5.2 1.6 6.2 4.6"/><path d="M15.5 5.6a3 3 0 010 5.8M17.6 14.9c1.8.5 3 1.9 3.6 4"/>',
   paste: '<rect x="5" y="4.5" width="14" height="16" rx="3"/><path d="M9 4.5V3.8c0-.7.5-1.3 1.2-1.3h3.6c.7 0 1.2.6 1.2 1.3v.7M8.5 11h7M8.5 15h4.5"/>',
@@ -107,8 +108,6 @@ const ICON_PATHS = {
   alert: '<path d="M12 4l9 15.5H3z"/><path d="M12 10v4M12 17v.01"/>',
   bell: '<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 20.5a2 2 0 004 0"/>',
   checkCircle: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.2l2.5 2.5 4.9-5"/>',
-  undo: '<path d="M8.5 6.5L4.5 10.5l4 4"/><path d="M4.5 10.5h10a5 5 0 010 10H11"/>',
-  redo: '<path d="M15.5 6.5l4 4-4 4"/><path d="M19.5 10.5h-10a5 5 0 000 10H13"/>',
   left: '<path d="M14.5 6l-6 6 6 6"/>',
   right: '<path d="M9.5 6l6 6-6 6"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
@@ -281,64 +280,6 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
 }
-
-/* ---------- 戻る／進む（削除・変更の取り消しとやり直し） ---------- */
-// 履歴はこの画面を開いている間だけ覚えています（再読み込みやログアウトで消えます）
-const undoHist = { undo: [], redo: [], busy: false };
-const HISTORY_MAX = 30;
-// 日時（Timestamp）はそのまま残したいので、JSONを通さず浅くコピーする
-const snapDoc = (x) => { const d = { ...x }; delete d.id; delete d.demoUrl; if (d.items) d.items = clone(d.items); if (d.nextActionItems) d.nextActionItems = clone(d.nextActionItems); return d; };
-const pickFields = (x, keys) => { const o = {}; keys.forEach((k) => { if (x[k] !== undefined) o[k] = clone(x[k]); }); return o; };
-function updateHistoryButtons() {
-  const u = $("#undoBtn"), r = $("#redoBtn");
-  if (!u || !r) return;
-  u.disabled = undoHist.busy || !undoHist.undo.length;
-  r.disabled = undoHist.busy || !undoHist.redo.length;
-  u.title = undoHist.undo.length ? `元に戻す：${undoHist.undo[undoHist.undo.length - 1].label}` : "直前の削除・変更を元に戻す";
-  r.title = undoHist.redo.length ? `やり直す：${undoHist.redo[undoHist.redo.length - 1].label}` : "元に戻した操作をやり直す";
-}
-function recordHistory(entry) {
-  undoHist.undo.push(entry);
-  if (undoHist.undo.length > HISTORY_MAX) undoHist.undo.shift();
-  undoHist.redo = [];
-  updateHistoryButtons();
-}
-// before / after：その時点のデータ（null は「存在しない」）。更新のときは変わった項目だけ
-function historyDelete(col, r, label) { recordHistory({ label, col, id: r.id, before: snapDoc(r), after: null }); }
-function historyUpdate(col, r, keys, after, label) {
-  recordHistory({ label, col, id: r.id, before: pickFields(r, keys), after: pickFields(after, keys) });
-}
-async function applyHistory(e, dir) {
-  const target = dir === "undo" ? e.before : e.after;
-  const other = dir === "undo" ? e.after : e.before;
-  const ref = doc(db, e.col, e.id);
-  if (target === null) { await deleteDoc(ref); return; }
-  if (other === null) { await setDoc(ref, target); return; }
-  await updateDoc(ref, { ...clone(target), updatedAt: serverTimestamp(), updatedBy: currentUser.email });
-}
-async function runHistory(dir) {
-  const from = dir === "undo" ? undoHist.undo : undoHist.redo;
-  const to = dir === "undo" ? undoHist.redo : undoHist.undo;
-  const e = from[from.length - 1];
-  if (!e || undoHist.busy) return;
-  undoHist.busy = true; updateHistoryButtons();
-  try {
-    await applyHistory(e, dir);
-    from.pop(); to.push(e);
-    toast(`${dir === "undo" ? "元に戻しました" : "やり直しました"}：${e.label}`);
-  } catch (err) { showBanner(err, dir === "undo" ? "元に戻す" : "やり直し"); }
-  undoHist.busy = false; updateHistoryButtons();
-}
-$("#undoBtn")?.addEventListener("click", () => runHistory("undo"));
-$("#redoBtn")?.addEventListener("click", () => runHistory("redo"));
-document.addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-  const t = e.target;
-  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-  const k = e.key.toLowerCase();
-  if (k === "z" && !e.shiftKey) { e.preventDefault(); runHistory("undo"); }
-  else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); runHistory("redo"); }
-});
 
 async function copyText(text) {
   if (!text) { toast("コピーする内容がありません"); return; }
@@ -608,7 +549,7 @@ $("#resendVerify").addEventListener("click", async () => {
 
 let membersUnsub = null;
 let dataLoaded = false;
-function stopData() { unsubs.forEach((u) => u()); unsubs = []; dataLoaded = false; undoHist.undo = []; undoHist.redo = []; undoHist.busy = false; updateHistoryButtons(); }
+function stopData() { unsubs.forEach((u) => u()); unsubs = []; dataLoaded = false; trashReports = []; trashVisits = []; }
 
 onAuthStateChanged(auth, (user) => {
   currentUser = user;
@@ -657,6 +598,8 @@ function applyAccess() {
   // 集計・管理は右上のメニューの中（管理者だけに出す）
   $("#menuAdminGroup").classList.toggle("hidden", !isAdmin());
   $("#menuAdminSep").classList.toggle("hidden", !isAdmin());
+  $("#menuTrash").classList.toggle("hidden", !ok);
+  if (!ok && !$("#tab-trash").classList.contains("hidden")) showTab("today");
   if (!isAdmin() && (!$("#tab-admin").classList.contains("hidden") || !$("#tab-stats").classList.contains("hidden"))) showTab("today");
   if (!ok) { stopData(); renderPending(); return; }
   if (!$("#visitDate").value) $("#visitDate").value = tomorrow();
@@ -666,6 +609,18 @@ function applyAccess() {
 }
 
 /* ---------- データ購読 ---------- */
+// ゴミ箱に入ったもの（trashedAt あり）は、画面に出すデータから外してゴミ箱へ
+function setReports(all) {
+  reports = all.filter((r) => !isTrashed(r));
+  trashReports = all.filter(isTrashed);
+  renderTrash(); purgeExpiredTrash();
+}
+function setVisits(all) {
+  mlAllVisits = all.filter((v) => !isTrashed(v));
+  visits = mlAllVisits.filter((v) => !isLaterVisit(v)); // 後で訪問（ml_later）は完了報告の画面に出さない
+  trashVisits = all.filter(isTrashed);
+  renderTrash(); purgeExpiredTrash();
+}
 function subscribe() {
   for (const [key, def] of Object.entries(FORMATS)) {
     unsubs.push(onSnapshot(doc(db, "settings", def.doc), (snap) => {
@@ -683,15 +638,14 @@ function subscribe() {
   subscribeMe();
 
   unsubs.push(onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc")), (snap) => {
-    reports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    setReports(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     renderList();
     renderVisitList();
     renderAllExtras();
   }, (err) => showBanner(err, "報告一覧の読み込み")));
 
   unsubs.push(onSnapshot(query(collection(db, "visits"), orderBy("createdAt", "desc")), (snap) => {
-    mlAllVisits = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    visits = mlAllVisits.filter((v) => !isLaterVisit(v)); // 後で訪問（ml_later）は完了報告の画面に出さない
+    setVisits(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     migrateLaterFromLocal();
     applyDemoUrls();
     renderList();
@@ -825,8 +779,9 @@ function showTab(name) {
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll("[data-menu-tab]").forEach((b) => b.classList.toggle("current", b.dataset.menuTab === name));
-  ["today", "list", "form", "visits", "stats", "admin", "about"].forEach((n) => $(`#tab-${n}`)?.classList.toggle("hidden", n !== name));
+  ["today", "list", "form", "visits", "stats", "admin", "about", "trash"].forEach((n) => $(`#tab-${n}`)?.classList.toggle("hidden", n !== name));
   if (name === "today") renderToday();
+  if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
   if (name === "stats") renderStats();
   window.scrollTo(0, 0);
   document.querySelector(".tabs")?.classList.remove("hide");
@@ -1108,6 +1063,7 @@ document.querySelectorAll("[data-menu-tab]").forEach((b) => b.addEventListener("
   setMenu(false);
   const name = b.dataset.menuTab;
   if ((name === "admin" || name === "stats") && !isAdmin()) return; // 集計・管理は管理者のみ
+  if (curApp === "ml") { dcTabName = name; window.dcSwitchApp("dc"); return; } // ゴミ箱はマップリストからも開ける（完了報告の画面で開く）
   showTab(name);
 }));
 
@@ -1352,7 +1308,6 @@ $("#reportForm").addEventListener("submit", async (e) => {
         updatedAt: serverTimestamp(),
         updatedBy: currentUser.email
       });
-      if (prevR) historyUpdate("reports", prevR, ["items"], c, "報告の編集");
       toast("更新しました");
     } else {
       const batch = writeBatch(db);
@@ -1554,8 +1509,8 @@ $("#reportList").addEventListener("click", async (e) => {
   if (!r || !canModify(r)) return;
   if (btn.dataset.edit) startEdit(r);
   if (btn.dataset.del) {
-    if (!confirm(`「${reportTitle(r)}」を削除しますか？（上の「戻る」で元に戻せます）`)) return;
-    try { await deleteDoc(doc(db, "reports", r.id)); historyDelete("reports", r, `報告「${reportTitle(r)}」の削除`); toast("削除しました（「戻る」で復元できます）"); }
+    if (!confirm(`「${reportTitle(r)}」を削除しますか？（ゴミ箱に7日間残り、その間は元に戻せます）`)) return;
+    try { await moveToTrash("reports", r); toast("ゴミ箱に移しました（7日間は元に戻せます）"); }
     catch (err) { showBanner(err, "削除"); }
   }
 });
@@ -2039,7 +1994,6 @@ $("#visitForm").addEventListener("submit", async (e) => {
         visitDate, items: filled[0].items,
         updatedAt: serverTimestamp(), updatedBy: currentUser.email
       });
-      if (prevV) historyUpdate("visits", prevV, ["visitDate", "items"], { visitDate, items: filled[0].items }, "訪問先の編集");
       toast(du && du !== (prevV?.demoUrl || "") ? "更新しました（デモLPのURLを登録しました）" : "更新しました");
       if (prevV?.caseNo && itemVal(prevV.items, "mapsUrl") !== itemVal(filled[0].items, "mapsUrl")) queueDemos([{ caseNo: prevV.caseNo, visitDate, items: filled[0].items }]);
     } else {
@@ -2269,7 +2223,6 @@ async function saveVisitTime(v, value) {
   else items.push({ id: "visitTime", label: "訪問予定時刻", type: "time", value });
   try {
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
-    historyUpdate("visits", v, ["items"], { items }, "訪問時刻の変更");
     toast(value ? `${fmtHour(value)}に変更しました` : "時間を未定にしました");
     return true;
   } catch (err) { showBanner(err, "訪問予定時刻の変更"); renderVisitList(); return false; }
@@ -2279,7 +2232,6 @@ async function saveVisitDate(v, value) {
   if (!v || !canModify(v) || !value) return false;
   try {
     await updateDoc(doc(db, "visits", v.id), { visitDate: value, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
-    historyUpdate("visits", v, ["visitDate"], { visitDate: value }, "訪問日の変更");
     toast(`${dateShortJa(value)}に移しました`);
     return true;
   } catch (err) { showBanner(err, "訪問日の変更"); return false; }
@@ -2308,7 +2260,6 @@ $("#visitList").addEventListener("click", async (e) => {
     });
     if (!catOf({ items })) items.push({ id: "category", label: "業種", type: "select", value: info.category });
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
-    historyUpdate("visits", v, ["items"], { items }, "業種の自動入力");
     toast(`業種を「${info.category}」に入れました${info.categoryGuess ? "（推定です。違うときは「編集」で直してください）" : ""}`);
   } catch (err) { showBanner(err, "業種の自動入力"); fb.disabled = false; fb.textContent = label; }
 });
@@ -2403,10 +2354,10 @@ function beginVisitEdit(v) {
   renderVisitRows();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
-// 訪問先の削除：確認を出してから消す（「戻る」で元に戻せる）。訪問リストと予定の両方から使う
+// 訪問先の削除：確認を出してからゴミ箱へ（7日間は元に戻せる）。訪問リストと予定の両方から使う
 async function deleteVisitAsk(v) {
-  if (!confirm("この訪問先を削除しますか？（上の「戻る」で元に戻せます）")) return;
-  try { await deleteDoc(doc(db, "visits", v.id)); historyDelete("visits", v, "訪問先の削除"); toast("削除しました（「戻る」で復元できます）"); }
+  if (!confirm("この訪問先を削除しますか？（ゴミ箱に7日間残り、その間は元に戻せます）")) return;
+  try { await moveToTrash("visits", v); toast("ゴミ箱に移しました（7日間は元に戻せます）"); }
   catch (err) { showBanner(err, "削除"); }
 }
 $("#visitList").addEventListener("click", async (e) => {
@@ -2428,6 +2379,101 @@ for (const id of ["#todayVisits", "#todayMissing"]) {
     else await deleteVisitAsk(v);
   });
 }
+
+/* ---------- ゴミ箱（削除した訪問先・完了報告を7日間残す） ----------
+   削除すると、データはすぐには消さず trashedAt（削除した日時）を付けて残す。
+   画面（予定・訪問リスト・報告一覧・集計・CSV・マップリスト）には出さず、ゴミ箱にだけ出す。
+   7日経ったものは、削除した本人か管理者がアプリを開いたときに完全に削除する（それまでもどこにも出さない）。
+   データベースの権限ルールは今のまま（編集・削除できる人＝本人か管理者が、ゴミ箱に移す・戻す・完全に削除する）。 */
+const TRASH_DAYS = 7, DAY_MS = 86400000;
+let trashReports = [], trashVisits = [];
+const trashPurging = new Set();
+const isTrashed = (x) => !!x && x.trashedAt !== undefined; // 保存中（時刻がまだ決まっていない＝null）も含む
+const trashedMs = (x) => (x.trashedAt && typeof x.trashedAt.toMillis === "function") ? x.trashedAt.toMillis() : Date.now();
+const trashLeftMs = (x) => trashedMs(x) + TRASH_DAYS * DAY_MS - Date.now();
+function trashLeftText(x) {
+  const left = trashLeftMs(x);
+  if (left >= DAY_MS) return `あと${Math.ceil(left / DAY_MS)}日で完全に削除されます`;
+  return `あと${Math.max(1, Math.ceil(left / 3600000))}時間で完全に削除されます`;
+}
+async function moveToTrash(col, x) {
+  await updateDoc(doc(db, col, x.id), { trashedAt: serverTimestamp(), trashedBy: currentUser.email });
+}
+async function restoreFromTrash(col, x) {
+  await updateDoc(doc(db, col, x.id), { trashedAt: deleteField(), trashedBy: deleteField() });
+}
+// 7日経ったものを完全に削除する（自分で消せるものだけ。消せないものは、本人か管理者が開いたときに消える）
+function purgeExpiredTrash() {
+  if (!currentUser) return;
+  for (const [col, list] of [["reports", trashReports], ["visits", trashVisits]]) {
+    for (const x of list) {
+      if (!x.trashedAt || trashLeftMs(x) > 0 || !canModify(x) || trashPurging.has(x.id)) continue;
+      trashPurging.add(x.id);
+      deleteDoc(doc(db, col, x.id)).catch(() => trashPurging.delete(x.id)); // 失敗したら次の機会にもう一度
+    }
+  }
+}
+setInterval(purgeExpiredTrash, 30 * 60000); // 開いたままでも30分ごとに見直す
+function trashItems() {
+  return [
+    ...trashReports.map((x) => ({ col: "reports", x })),
+    ...trashVisits.map((x) => ({ col: "visits", x }))
+  ].filter((t) => trashLeftMs(t.x) > 0).sort((a, b) => trashedMs(b.x) - trashedMs(a.x));
+}
+function updateTrashCount() {
+  const n = trashItems().length;
+  const el = $("#trashCount");
+  if (el) { el.textContent = n ? String(n) : ""; el.classList.toggle("hidden", !n); }
+}
+function renderTrash() {
+  updateTrashCount();
+  const box = $("#trashList");
+  if (!box) return;
+  const list = trashItems();
+  if (!list.length) { box.innerHTML = `<p class="empty">ゴミ箱は空です。</p>`; return; }
+  box.innerHTML = list.map(({ col, x }) => {
+    const isVisit = col === "visits";
+    const title = isVisit ? (shopOf(x) || "（店舗名なし）") : reportTitle(x);
+    const sub = [
+      isVisit ? "訪問先" : "完了報告",
+      x.caseNo || itemVal(x.items, "caseNo") || "",
+      isVisit && x.visitDate ? `訪問 ${dateShortJa(x.visitDate)}` : ""
+    ].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join("");
+    const by = String(x.trashedBy || "").toLowerCase();
+    const who = by ? `${members?.names?.[by] || by.split("@")[0]}が削除` : "削除";
+    const when = x.trashedAt ? fmtTs(x.trashedAt) : "たった今";
+    const acts = canModify(x) ? `<div class="btn-row trash-acts">
+        <button class="btn small" type="button" data-trestore="${esc(x.id)}" data-col="${col}">${ic("undo")}元に戻す</button>
+        <button class="btn small danger" type="button" data-tpurge="${esc(x.id)}" data-col="${col}">完全に削除</button>
+      </div>` : `<p class="trash-note">元に戻せるのは、作った本人か管理者です。</p>`;
+    return `<div class="trash-item">
+      <p class="trash-title">${esc(title)}</p>
+      <p class="trash-sub">${sub}</p>
+      <p class="trash-when">${esc(who)}・${esc(when)}</p>
+      <p class="trash-left">${esc(trashLeftText(x))}</p>
+      ${acts}
+    </div>`;
+  }).join("");
+}
+$("#trashList")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-trestore], button[data-tpurge]");
+  if (!btn) return;
+  const col = btn.dataset.col === "reports" ? "reports" : "visits";
+  const id = btn.dataset.trestore || btn.dataset.tpurge;
+  const x = (col === "reports" ? trashReports : trashVisits).find((t) => t.id === id);
+  if (!x || !canModify(x)) return;
+  btn.disabled = true;
+  try {
+    if (btn.dataset.trestore) {
+      await restoreFromTrash(col, x);
+      toast(col === "reports" ? "完了報告を元に戻しました" : "訪問先を元に戻しました");
+    } else {
+      if (!confirm("完全に削除しますか？（元に戻せなくなります）")) { btn.disabled = false; return; }
+      await deleteDoc(doc(db, col, x.id));
+      toast("完全に削除しました");
+    }
+  } catch (err) { btn.disabled = false; showBanner(err, btn.dataset.trestore ? "元に戻す" : "完全に削除"); }
+});
 
 /* ---------- フォーマット編集（管理者のみ） ---------- */
 document.querySelectorAll(".sub-tab").forEach((b) => b.addEventListener("click", () => {
@@ -3350,8 +3396,9 @@ async function refreshAll() {
       getDocsFromServer(query(collection(db, "visits"), orderBy("createdAt", "desc"))),
       loadDemoUrls()
     ]);
-    reports = rs.docs.map((d) => ({ id: d.id, ...d.data() }));
-    visits = vs.docs.map((d) => ({ id: d.id, ...d.data() }));
+    setReports(rs.docs.map((d) => ({ id: d.id, ...d.data() })));
+    setVisits(vs.docs.map((d) => ({ id: d.id, ...d.data() })));
+    window.dispatchEvent(new Event("dc-visits-changed"));
     applyDemoUrls();
     renderList();
     renderVisitList();
@@ -3463,7 +3510,7 @@ function setTabsMode(mode) {
   if (mode === "ml") {
     // 集計・管理・このアプリについて（右上メニューから開く画面）は下のタブにないので、開いている画面から拾う
     const cur = nav.querySelector(":scope > .tab.active:not(.ml-tab)")?.dataset.tab
-      || ["stats", "admin", "about"].find((n) => document.getElementById(`tab-${n}`) && !document.getElementById(`tab-${n}`).classList.contains("hidden"));
+      || ["stats", "admin", "about", "trash"].find((n) => document.getElementById(`tab-${n}`) && !document.getElementById(`tab-${n}`).classList.contains("hidden"));
     if (cur) dcTabName = cur;
     nav.querySelectorAll(":scope > .tab:not(.ml-tab)").forEach((b) => b.classList.remove("active"));
     document.body.appendChild(nav);
@@ -3654,7 +3701,6 @@ window.dcVisitBridge = {
     const base = (v.items || []).filter((i) => i.id !== "ml_later");
     const items = on ? [...base, { ...LATER_ITEM }] : base;
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
-    historyUpdate("visits", v, ["items"], { items }, on ? "後で訪問に移す（マップリスト）" : "訪問リストに戻す（マップリスト）");
   },
 
   // 訪問日を変える（空にすると「日付未定」）
@@ -3663,15 +3709,13 @@ window.dcVisitBridge = {
     if (!v) throw new Error("この訪問が見つかりません。画面を読み直してください");
     const next = visitDate || "";
     await updateDoc(doc(db, "visits", v.id), { visitDate: next, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
-    historyUpdate("visits", v, ["visitDate"], { visitDate: next }, "訪問日の変更（マップリスト）");
   },
 
-  // 訪問リストから外す（「戻る」で元に戻せる）
+  // 訪問リストから外す（ゴミ箱に7日間残り、その間は元に戻せる）
   async remove(id) {
     const v = bridgeDoc(id);
     if (!v) return;
-    await deleteDoc(doc(db, "visits", v.id));
-    historyDelete("visits", v, "訪問先の削除（マップリスト）");
+    await moveToTrash("visits", v);
   },
 };
 
