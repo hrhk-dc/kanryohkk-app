@@ -4044,6 +4044,7 @@ window.dcVisitBridge = {
   }
   function openDoc(b) {
     const type = b.dataset.docType, src = b.dataset.docSrc, fb = b.dataset.docFallback;
+    if (typeof setMenu === "function") setMenu(false);
     if (type === "link") { window.open(src, "_blank", "noopener"); return; }
     viewer.classList.remove("hidden");
     document.body.style.overflow = "hidden";
