@@ -2217,3 +2217,14 @@ button.home-bar-cell:active { transform: scale(.97); }
   background: linear-gradient(160deg, rgba(251, 191, 36, .09), rgba(249, 115, 22, .04));
 }
 #tab-home .home-missing-card .home-sec { color: #fcd34d; }
+
+/* ---------- ホーム：メニューと報告漏れを完全に別ブロックに ---------- */
+#tab-home .home-missing-card {
+  margin-top: 34px;
+  border: 2px solid rgba(251, 191, 36, .65);
+  background: linear-gradient(165deg, #3a2c10 0%, #241b0a 60%, #1b1408 100%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .45);
+}
+#tab-home .card:not(.home-missing-card) {
+  background: linear-gradient(160deg, var(--card-hi) 0%, var(--card) 55%);
+}
