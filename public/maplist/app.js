@@ -104,7 +104,7 @@
   }
   // 根拠：取れている中身だけを書く（無い項目は「データはありません」とだけ）
   function evidence(s, k) {
-    if (k === 'hours') return hasHoursData(s) ? '営業時間が曜日ごとに入っています' : '営業時間のデータはありません';
+    if (k === 'hours') return hasHoursData(s) ? '営業時間が曜日ごとに入っています' : '営業時間のデータはありません（Googleマップで確認）';
     if (k === 'address') return has(s.address) ? `住所：${s.address}` : '住所のデータはありません';
     if (k === 'industry') return has(s.industry) ? `業種：${s.industry}` : '業種のデータはありません';
     const got = [has(s.phone) && '電話番号', has(s.website) && 'サイト', has(s.insta) && 'SNS'].filter(Boolean);
@@ -298,7 +298,16 @@
 
   // ---------- 共通の部品 ----------
   const weekRange = (k) => { const d = addDays(today, k); return d; };
-  const mapUrl = (s) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name + ' ' + s.address)}`;
+  // Googleマップのリンク（一覧・詳細・コピー・提案文はすべてこれ）：店の座標があれば、その地点（拡大19）で店名を探す。
+  // 店名だけの検索にしない（同名の店が全国から出るため）。座標が無いときだけ「店名＋住所」。
+  const mapUrl = (s) => {
+    const name = encodeURIComponent(s.name || '');
+    if (Number.isFinite(s.lat) && Number.isFinite(s.lng)) return `https://www.google.com/maps/search/${name}/@${s.lat},${s.lng},19z`;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.name, s.address].filter(Boolean).join(' '))}`;
+  };
+  // 住所の表示：取れなかった店は空欄にせず、取れていないと分かる文にする
+  const addrText = (s) => (has(s.address) ? s.address : '住所は未登録（地図で確認）');
+  const HOURS_UNCONFIRMED = '営業時間は未確認（Googleマップで確認）';
   const fmtDist = (m) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`);
   // 営業時間のデータが無い店は「不明」として、営業中のフィルタで落とさない（定休日とは区別する）
   // 営業時間が分からない日は、外さない（定休とは違う）
@@ -320,7 +329,7 @@
   }
 
   function hoursRow(s, date) {
-    if (!hasHoursData(s)) return '<p class="meta hours-unknown">営業時間は不明</p>';   // 7日分の「時間不明」を並べない
+    if (!hasHoursData(s)) return has(s.hoursRaw) ? `<p class="meta hours-unknown">営業時間（地図データの原文）：${esc(s.hoursRaw)}</p>` : `<p class="meta hours-unknown">${HOURS_UNCONFIRMED}</p>`;   // 7日分の「時間不明」を並べない
     const wk = date ? weekKey(date) : '';
     return `<div class="hours">${DAY_ORDER.map((i) => {
       const k = DAY_KEYS[i];
@@ -601,10 +610,10 @@
       </div>
       <h3 class="shop-name">${esc(s.name)}</h3>
       ${s.reasons.length ? `<ul class="reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
-      <p class="meta">${ic('pin')}<span>${esc(s.address)}</span></p>
+      <p class="meta">${ic('pin')}<span>${esc(addrText(s))}</span></p>
       <div class="meta-row">
         <span class="dist">${state.pSort === 'route' ? '前から ' : ''}${legText(s)}</span>
-        ${!hasHoursData(s) ? '<span class="vtime">営業時間は不明</span>' : open ? `<span class="vtime">${esc((s.hours || {})[weekKey(state.date)])}</span>` : '<span class="vtime closed">選択日は定休日</span>'}
+        ${!hasHoursData(s) ? `<span class="vtime">${has(s.hoursRaw) ? esc(s.hoursRaw) : HOURS_UNCONFIRMED}</span>` : open ? `<span class="vtime">${esc((s.hours || {})[weekKey(state.date)])}</span>` : '<span class="vtime closed">選択日は定休日</span>'}
         ${s.insta ? `<a class="pill-btn" href="https://www.instagram.com/${esc(s.insta)}" target="_blank" rel="noopener">${ic('insta')}@${esc(s.insta)}</a>` : ''}
       </div>
       <div class="actions">
@@ -634,7 +643,7 @@
       <div class="visit-top">${dateTag}<button class="pill-btn" data-act="pick-date" data-id="${s.id}" data-kind="${kind}">${ic('cal')}日付を変える</button></div>
       <h3 class="shop-name">${esc(s.name)}</h3>
       <div class="row"><span class="tag">${esc(s.industry)}</span></div>
-      <p class="meta">${ic('pin')}<span>${esc(s.address)}</span></p>
+      <p class="meta">${ic('pin')}<span>${esc(addrText(s))}</span></p>
       ${has(s.phone) ? `<div class="row"><a class="pill-btn" href="tel:${esc(s.phone)}">電話 ${esc(s.phone)}</a></div>` : ''}
       ${hoursRow(s, date)}
       <div class="actions">${actions}</div>
@@ -1270,7 +1279,7 @@
 
   // 全画面の下のバー：選んだ店の番号・店名・業種・住所・距離・当日の営業時間（定休日・不明も分かるように）
   function hoursLine(s) {
-    if (!hasHoursData(s)) return '営業時間は不明';
+    if (!hasHoursData(s)) return has(s.hoursRaw) ? `営業時間（原文）：${esc(s.hoursRaw)}` : HOURS_UNCONFIRMED;
     const t = (s.hours || {})[weekKey(state.date)];
     return t ? `${fmtDate(state.date)}　${esc(t)}` : `${fmtDate(state.date)}は定休日`;
   }
@@ -1283,7 +1292,7 @@
     const s = fullMap.list[idx];
     bar.hidden = false;
     bar.innerHTML = `<div class="fb-top"><span class="pin-no${pinClass(idx)}">${pinLabel(idx)}</span><span class="fb-name">${esc(s.name)}</span><span class="fb-dist">${state.pSort === 'route' ? '前から ' : ''}${legText(s)}</span></div>
-      <div class="fb-row"><span class="tag">${esc(s.industry) || '業種は不明'}</span><span class="fb-addr">${esc(s.address)}</span></div>
+      <div class="fb-row"><span class="tag">${esc(s.industry) || '業種は不明'}</span><span class="fb-addr">${esc(addrText(s))}</span></div>
       <p class="fb-hours">${hoursLine(s)}</p>
       <button type="button" class="btn small" data-fb="detail">詳しく見る</button>`;
   }
@@ -1299,7 +1308,7 @@
     ].filter(Boolean).join('');
     const status = s.visited ? '訪問済みの店です' : inVisit(id) ? '訪問予定に入っています' : inLater(id) ? '後で訪問に入っています' : '';
     openSheet(s.name, `
-      <p class="sub">${esc(s.industry) || '業種は不明'}　${esc(s.address)}</p>
+      <p class="sub">${esc(s.industry) || '業種は不明'}　${esc(addrText(s))}</p>
       <p class="sub">${state.pSort === 'route' ? '前から ' : ''}${legText(s)}　${hoursLine(s)}</p>
       ${status ? `<div class="banner">${ic('info')}${status}</div>` : ''}
       ${links ? `<div class="meta-row">${links}</div>` : ''}
