@@ -30,11 +30,9 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
 <script type="module" src="app.js"></script>
-<button type="button" id="backToMaterials" style="position:fixed;top:64px;left:10px;z-index:60;background:rgba(11,13,18,.88);color:#fff;border:1px solid rgba(255,255,255,.28);padding:8px 14px;border-radius:999px;font-size:13px;cursor:pointer;backdrop-filter:blur(6px)">← ホームへ戻る</button>
-<script>document.getElementById("backToMaterials").addEventListener("click",function(){if(window.parent!==window){try{window.parent.postMessage({type:"dc-go-home"},location.origin)}catch(e){}}else{location.href="/"}})</script>
 <script>
 // 画面の左端から右へスワイプで戻る（iframe内なら親へ「閉じる」を伝え、単独で開いた時は「ホームへ戻る」ボタンと同じ動き）
-(function(){var x=null,y=0;document.addEventListener("touchstart",function(e){var t=e.changedTouches[0];x=t.clientX<=24?t.clientX:null;y=t.clientY;},{passive:true});document.addEventListener("touchend",function(e){if(x===null)return;var t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;x=null;if(dx>=60&&Math.abs(dy)<=50){if(window.parent!==window){try{window.parent.postMessage({type:"dc-close-doc"},location.origin)}catch(_){}}else{document.getElementById("backToMaterials").click()}}},{passive:true});})();
+(function(){var x=null,y=0;document.addEventListener("touchstart",function(e){var t=e.changedTouches[0];x=t.clientX<=24?t.clientX:null;y=t.clientY;},{passive:true});document.addEventListener("touchend",function(e){if(x===null)return;var t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;x=null;if(dx>=60&&Math.abs(dy)<=50){if(window.parent!==window){try{window.parent.postMessage({type:"dc-close-doc"},location.origin)}catch(_){}}else{location.href="/"}}},{passive:true});})();
 </script>
 </body>
 </html>
