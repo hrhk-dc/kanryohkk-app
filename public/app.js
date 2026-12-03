@@ -2410,8 +2410,7 @@ function renderVisitList() {
         <button class="btn small" type="button" data-vedit="${esc(v.id)}">編集</button>
         <button class="btn small danger" type="button" data-vdel="${esc(v.id)}">削除</button>
       </span>` : "";
-    const caseTag = v.caseNo ? `<span class="case-no case-pick${currentCase() && currentCase().caseNo === v.caseNo ? " sel" : ""}" data-case-pick="${esc(v.caseNo)}" data-case-shop="${esc(shopOf(v) || "")}">${esc(v.caseNo)}</span>
-        <button class="btn small" type="button" data-copy="${esc(v.caseNo)}">番号をコピー</button>` : "";
+    const caseTag = v.caseNo ? `<span class="case-no case-pick${currentCase() && currentCase().caseNo === v.caseNo ? " sel" : ""}" data-case-pick="${esc(v.caseNo)}" data-case-shop="${esc(shopOf(v) || "")}">${esc(v.caseNo)}</span>` : "";
     const st = visitStatus(v);
     html += `<div class="visit-item${st.done ? " is-done" : ""}">
       <div class="report-head"><p class="report-title">${esc(cleanName(title) || title)}</p><span class="btn-row" style="margin:0;align-items:center">${caseTag}</span></div>
