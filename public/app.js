@@ -4085,6 +4085,11 @@ window.dcVisitBridge = {
     scroll.innerHTML = "";
     document.body.style.overflow = "";
   });
+  // 中に開いたページ（/hearing/ など同じサイトのiframe）の左端スワイプは、親へ「閉じる」が届く（iframeの中のタッチは親では拾えないため）
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== "dc-close-doc") return;
+    if (!viewer.classList.contains("hidden")) document.getElementById("docBack")?.click();
+  });
 })();
 
 document.addEventListener("click", (e) => {

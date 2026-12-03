@@ -32,5 +32,9 @@
 <script type="module" src="app.js"></script>
 <button type="button" id="backToMaterials" style="position:fixed;top:64px;left:10px;z-index:60;background:rgba(11,13,18,.88);color:#fff;border:1px solid rgba(255,255,255,.28);padding:8px 14px;border-radius:999px;font-size:13px;cursor:pointer;backdrop-filter:blur(6px)">← 資料一覧</button>
 <script>document.getElementById("backToMaterials").addEventListener("click",function(){try{localStorage.setItem("dcOpenTab","materials")}catch(e){}location.href="/"})</script>
+<script>
+// 画面の左端から右へスワイプで戻る（iframe内なら親へ「閉じる」を伝え、単独のタブなら「資料一覧」ボタンと同じ動き）
+(function(){var x=null,y=0;document.addEventListener("touchstart",function(e){var t=e.changedTouches[0];x=t.clientX<=24?t.clientX:null;y=t.clientY;},{passive:true});document.addEventListener("touchend",function(e){if(x===null)return;var t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;x=null;if(dx>=60&&Math.abs(dy)<=50){if(window.parent!==window){try{window.parent.postMessage({type:"dc-close-doc"},location.origin)}catch(_){}}else{document.getElementById("backToMaterials").click()}}},{passive:true});})();
+</script>
 </body>
 </html>
