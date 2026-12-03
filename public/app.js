@@ -2917,6 +2917,9 @@ const demoLinksHtml = (url) => url ? `<a class="btn small demo-open pill-plate" 
 function currentCase() { try { return JSON.parse(localStorage.getItem("dcCurrentCase") || "null"); } catch (e) { return null; } }
 function renderMenuCase() {
   const cur = currentCase();
+  // ホームの「メニュー」見出しの横：選択中の案件番号（無いときは出さない）
+  const hc = $("#homeCase");
+  if (hc) { hc.classList.toggle("hidden", !(cur && cur.caseNo)); if (cur && cur.caseNo) hc.textContent = "案件 " + cur.caseNo + (cur.shop ? "　" + cur.shop : ""); }
   const box = $("#menuCase");
   if (!box) return;
   box.classList.toggle("hidden", !cur);
@@ -4085,7 +4088,6 @@ window.dcVisitBridge = {
     const type = b.dataset.docType, src = b.dataset.docSrc, fb = b.dataset.docFallback;
     pdfZoom = 1; lastPdf = null; setZoomUi();
     if (typeof setMenu === "function") setMenu(false);
-    { const dc = document.getElementById("docCase"); if (dc) { const cur = currentCase(); dc.classList.toggle("hidden", !cur); if (cur) dc.textContent = "案件 " + cur.caseNo + (cur.shop ? "　" + cur.shop : ""); } }
     if (type === "link") { window.open(src, "_blank", "noopener"); return; }
     if (type === "tab") { document.getElementById("docBack")?.click(); showTab(src); return; }
     viewer.classList.remove("hidden");
