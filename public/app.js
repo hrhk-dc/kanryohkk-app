@@ -4112,8 +4112,10 @@ window.dcVisitBridge = {
   });
   // 中に開いたページ（/hearing/ など同じサイトのiframe）の左端スワイプは、親へ「閉じる」が届く（iframeの中のタッチは親では拾えないため）
   window.addEventListener("message", (e) => {
-    if (e.origin !== location.origin || !e.data || e.data.type !== "dc-close-doc") return;
-    if (!viewer.classList.contains("hidden")) document.getElementById("docBack")?.click();
+    if (e.origin !== location.origin || !e.data || (e.data.type !== "dc-close-doc" && e.data.type !== "dc-go-home")) return;
+    if (viewer.classList.contains("hidden")) return;
+    document.getElementById("docBack")?.click();
+    if (e.data.type === "dc-go-home") showTab("home");   // 契約アプリの「ホームへ戻る」：どこから開いても、ホーム画面に戻る
   });
 })();
 
