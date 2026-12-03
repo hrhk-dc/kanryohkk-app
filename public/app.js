@@ -4313,32 +4313,50 @@ function makerApplyCase() {
   // 印刷用シートは、入力の変更・表示の切り替えのあとに先に組み立てておく。ボタンを押したときは、すぐ印刷画面を開くだけ
   // （押した時に組み立てると、複製・縮小の計算の分だけ遅れるため）
   let builtSig = null, prepTimer = null;
-  const printSig = () => mkCurrent + "\u0001" + [...(mkCurrent === "invoice" ? invF : recF).querySelectorAll("input, textarea, select")].map((el) => el.value).join("\u0001");
-  function prepPrint() {
+  const printSig = () => mkCurrent + "\u0001" + (mkCurrent === "invoice" ? invF : recF).querySelectorAll("tbody tr").length + "\u0001" + [...(mkCurrent === "invoice" ? invF : recF).querySelectorAll("input, textarea, select")].map((el) => el.value).join("\u0001");
+  // 組み立て済みで、中身が今と同じで、シートが実際に画面に在って中身も入っている時だけ true
+  function printReady() {
+    const sheet = document.getElementById("printSheet");
+    return builtSig !== null && builtSig === printSig() && !!sheet && sheet.isConnected && sheet.childElementCount > 0 && sheet.textContent.length > 0;
+  }
+  function prepPrint(force) {
     prepTimer = null;
     ensurePrintStyle();
     const sig = printSig();
-    if (sig === builtSig) return;
+    if (!force && printReady()) return;
+    builtSig = null;
     const clone = buildPrintClone(mkCurrent === "invoice" ? invF : recF);
-    fitToPage(clone);
+    try { fitToPage(clone); } catch (e) { console.warn("fitToPage", e); }
     let sheet = document.getElementById("printSheet");
-    if (!sheet) { sheet = document.createElement("div"); sheet.id = "printSheet"; sheet.className = "pv"; document.body.appendChild(sheet); }
+    if (!sheet) { sheet = document.createElement("div"); sheet.id = "printSheet"; sheet.className = "pv"; }
+    if (!sheet.isConnected) document.body.appendChild(sheet);
     sheet.innerHTML = "";
     sheet.appendChild(clone);
     builtSig = sig;
   }
   function schedulePrep() {
     clearTimeout(prepTimer);
-    prepTimer = setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(prepPrint, { timeout: 1500 }); else prepPrint(); }, 250);
+    prepTimer = setTimeout(() => {
+      const run = () => { try { prepPrint(); } catch (e) { builtSig = null; console.warn("prepPrint", e); } };
+      if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 1500 }); else run();
+    }, 250);
   }
   window.mkSchedulePrint = schedulePrep;   // 案件の切り替えなど、入力以外で中身が変わったときに呼ぶ
   [invF, recF].forEach((f) => { f.addEventListener("input", schedulePrep); f.addEventListener("change", schedulePrep); });
   document.getElementById("mkAddRow").addEventListener("click", schedulePrep);
   tabInv.addEventListener("click", schedulePrep);
   tabRec.addEventListener("click", schedulePrep);
+  // 押したら必ず印刷画面を開く。準備が済んでいればすぐ開く。無い・古い・失敗していた時は、その場で組み立ててから開く
   document.getElementById("mkPrint").addEventListener("click", () => {
-    prepPrint();   // 先に組み立て済み（中身が同じ）なら、何もせず戻る。変わっていた時だけ、ここで組み立てる
-    window.print();
+    clearTimeout(prepTimer);
+    let ready = false;
+    try { ready = !!printReady(); } catch (e) { ready = false; }
+    if (ready) { window.print(); return; }
+    try { prepPrint(true); } catch (e) {
+      console.warn("print build failed", e);
+      try { const sh = document.getElementById("printSheet"); if (sh) sh.remove(); builtSig = null; prepPrint(true); } catch (e2) { console.warn(e2); }
+    }
+    setTimeout(() => window.print(), 50);   // その場で組み立てた時は、描画が済むのを少し待ってから開く
   });
   schedulePrep();
   makerApplyCase();
