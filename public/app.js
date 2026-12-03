@@ -4003,7 +4003,7 @@ window.dcVisitBridge = {
   const loading = document.getElementById("docLoading");
   if (!viewer || !frame || !scroll) return;
   let pdfJsPromise = null;
-  let pdfZoom = 1, lastPdf = null, pendingScroll = null, pendingScrollAbs = null, pdfWrap = null;
+  let pdfZoom = 1, lastPdf = null, lastImg = null, pendingScroll = null, pendingScrollAbs = null, pdfWrap = null;
   const zoomBar = document.createElement("div");
   zoomBar.className = "doc-zoom hidden";
   zoomBar.innerHTML = "<button type=\"button\" class=\"doc-zoom-btn\" data-z=\"out\">−</button><span class=\"doc-zoom-label\">100%</span><button type=\"button\" class=\"doc-zoom-btn\" data-z=\"in\">＋</button>";
@@ -4012,23 +4012,32 @@ window.dcVisitBridge = {
   const zoomStyle = document.createElement("style");
   zoomStyle.textContent = ".doc-zoom{position:absolute;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:8px}.doc-zoom.hidden{display:none}.doc-zoom-btn{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(13,16,32,.78);color:#fff;font-size:20px;font-weight:700;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 20px rgba(0,0,0,.4)}.doc-zoom-label{color:#fff;font-size:12px;font-weight:700;background:rgba(13,16,32,.78);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 10px}.doc-scroll{overflow-x:auto}";
   document.head.appendChild(zoomStyle);
-  function setZoomUi() { zoomLabel.textContent = Math.round(pdfZoom * 100) + "%"; zoomBar.classList.toggle("hidden", !lastPdf); }
+  function setZoomUi() { zoomLabel.textContent = Math.round(pdfZoom * 100) + "%"; zoomBar.classList.toggle("hidden", !lastPdf && !lastImg); }
   zoomBar.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-z]"); if (!b || !lastPdf) return;
+    const b = e.target.closest("[data-z]"); if (!b || (!lastPdf && !lastImg)) return;
     const nz = b.dataset.z === "in" ? Math.min(3, pdfZoom + 0.5) : Math.max(1, pdfZoom - 0.5);
     if (nz === pdfZoom) return;
     pendingScroll = { x: scroll.scrollWidth ? scroll.scrollLeft / scroll.scrollWidth : 0, y: scroll.scrollHeight ? scroll.scrollTop / scroll.scrollHeight : 0 };
     pdfZoom = nz;
-    renderPdf(lastPdf.url, lastPdf.altUrl);
+    if (lastPdf) renderPdf(lastPdf.url, lastPdf.altUrl);
+    else applyImgZoom();
   });
+  function applyImgZoom() {
+    if (!lastImg) return;
+    lastImg.style.width = (pdfZoom * 100) + "%";
+    if (pendingScrollAbs) { scroll.scrollLeft = pendingScrollAbs.left; scroll.scrollTop = pendingScrollAbs.top; pendingScrollAbs = null; pendingScroll = null; }
+    else if (pendingScroll) { scroll.scrollLeft = pendingScroll.x * scroll.scrollWidth; scroll.scrollTop = pendingScroll.y * scroll.scrollHeight; pendingScroll = null; }
+    setZoomUi();
+  }
   let pinch = null;
   scroll.addEventListener("touchstart", (e) => {
-    if (e.touches.length === 2 && lastPdf && pdfWrap) {
+    const pinchEl = lastPdf ? pdfWrap : lastImg;
+    if (e.touches.length === 2 && pinchEl) {
       const r = scroll.getBoundingClientRect();
       const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2, my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
       const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      pinch = { d0: d, z0: pdfZoom, ox: scroll.scrollLeft + mx - r.left, oy: scroll.scrollTop + my - r.top, vx: mx - r.left, vy: my - r.top, nz: pdfZoom };
-      pdfWrap.style.transformOrigin = pinch.ox + "px " + pinch.oy + "px";
+      pinch = { el: pinchEl, d0: d, z0: pdfZoom, ox: scroll.scrollLeft + mx - r.left, oy: scroll.scrollTop + my - r.top, vx: mx - r.left, vy: my - r.top, nz: pdfZoom };
+      pinchEl.style.transformOrigin = pinch.ox + "px " + pinch.oy + "px";
     }
   }, { passive: true });
   scroll.addEventListener("touchmove", (e) => {
@@ -4036,18 +4045,19 @@ window.dcVisitBridge = {
       e.preventDefault();
       const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
       pinch.nz = Math.min(3, Math.max(1, pinch.z0 * d / pinch.d0));
-      pdfWrap.style.transform = "scale(" + (pinch.nz / pinch.z0) + ")";
+      pinch.el.style.transform = "scale(" + (pinch.nz / pinch.z0) + ")";
     }
   }, { passive: false });
   const pinchEnd = (e) => {
     if (!pinch || e.touches.length >= 2) return;
     const p = pinch; pinch = null;
-    if (pdfWrap) pdfWrap.style.transform = "";
+    if (p.el) p.el.style.transform = "";
     if (Math.abs(p.nz - p.z0) > 0.01) {
       const ratio = p.nz / p.z0;
       pendingScrollAbs = { left: p.ox * ratio - p.vx, top: p.oy * ratio - p.vy };
       pdfZoom = Math.round(p.nz * 20) / 20;
-      renderPdf(lastPdf.url, lastPdf.altUrl);
+      if (lastPdf) renderPdf(lastPdf.url, lastPdf.altUrl);
+      else applyImgZoom();
     }
   };
   scroll.addEventListener("touchend", pinchEnd);
@@ -4129,7 +4139,7 @@ window.dcVisitBridge = {
   }
   function openDoc(b) {
     const type = b.dataset.docType, src = b.dataset.docSrc, fb = b.dataset.docFallback;
-    pdfZoom = 1; lastPdf = null; setZoomUi();
+    pdfZoom = 1; lastPdf = null; lastImg = null; setZoomUi();
     if (typeof setMenu === "function") setMenu(false);
     if (type === "link") { window.open(src, "_blank", "noopener"); return; }
     if (type === "tab") { document.getElementById("docBack")?.click(); showTab(src); return; }
@@ -4141,6 +4151,7 @@ window.dcVisitBridge = {
       scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
       const img = new Image();
       img.className = "doc-img";
+      lastImg = img; setZoomUi();
       img.onload = () => setLoading(false);
       img.onerror = () => { if (fb && img.src !== fb) img.src = fb; else setLoading(false); };
       img.src = src;
@@ -4172,7 +4183,7 @@ window.dcVisitBridge = {
     makerOpen = false;
     if (makerBox) makerBox.classList.add("hidden");
     if (wasMaker) showTab("materials");   // メーカーから戻る時は、資料一覧（資料タブ）へ
-    lastPdf = null; pdfZoom = 1; setZoomUi();
+    lastPdf = null; lastImg = null; pdfZoom = 1; setZoomUi();
     viewer.classList.add("hidden");
     frame.src = "about:blank";
     scroll.innerHTML = "";
