@@ -4171,22 +4171,36 @@ function makerApplyCase() {
   }
   tabInv.addEventListener("click", () => mkShow("invoice"));
   tabRec.addEventListener("click", () => mkShow("receipt"));
-  document.getElementById("mkPrint").addEventListener("click", () => {
+    document.getElementById("mkPrint").addEventListener("click", () => {
     const form = mkCurrent === "invoice" ? invF : recF;
     const clone = form.cloneNode(true);
     const srcEls = form.querySelectorAll("input, textarea, select");
     const dstEls = clone.querySelectorAll("input, textarea, select");
     srcEls.forEach((el, i) => { const span = document.createElement("span"); span.textContent = el.value || ""; span.className = "mk-pv"; dstEls[i].replaceWith(span); });
     clone.removeAttribute("hidden");
-    const w = window.open("", "_blank");
-    if (!w) { toast("ポップアップがブロックされました"); return; }
-    w.document.write("<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><title>" + (mkCurrent === "invoice" ? "請求書" : "領収書") + "</title><style>"
-      + "body{font-family:sans-serif;color:#1a1a1a;margin:24px}h3{text-align:center;font-size:22px;letter-spacing:.4em;margin:6px 0}hr{border:none;border-top:2px solid #1a1a1a}"
-      + "table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #999;padding:6px 8px;text-align:left}"
-      + ".mk-meta{display:flex;gap:24px;justify-content:space-between}.mk-total-box{border:2px solid #1a1a1a;padding:10px;text-align:center;font-size:16px;margin:12px 0}"
-      + ".mk-summary{width:56%;margin-left:auto}.mk-ctr{text-align:center;color:#555}.mk-bank{white-space:pre-line}"
-      + "</style></head><body>" + clone.outerHTML + "<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>");
-    w.document.close();
+    let sheet = document.getElementById("printSheet");
+    if (!sheet) {
+      sheet = document.createElement("div");
+      sheet.id = "printSheet";
+      document.body.appendChild(sheet);
+      const st = document.createElement("style");
+      st.textContent = "@media screen{#printSheet{display:none}}"
+        + "@media print{body>*:not(#printSheet){display:none!important}"
+        + "#printSheet{display:block!important;font-family:sans-serif;color:#1a1a1a}"
+        + "#printSheet h3{text-align:center;font-size:22px;letter-spacing:.4em;margin:6px 0}"
+        + "#printSheet hr{border:none;border-top:2px solid #1a1a1a}"
+        + "#printSheet table{width:100%;border-collapse:collapse;margin:12px 0}"
+        + "#printSheet th,#printSheet td{border:1px solid #999;padding:6px 8px;text-align:left}"
+        + "#printSheet .mk-meta{display:flex;gap:24px;justify-content:space-between}"
+        + "#printSheet .mk-total-box{border:2px solid #1a1a1a;padding:10px;text-align:center;font-size:16px;margin:12px 0}"
+        + "#printSheet .mk-summary{width:56%;margin-left:auto}"
+        + "#printSheet .mk-ctr{text-align:center;color:#555}"
+        + "#printSheet .mk-bank{white-space:pre-line}}";
+      document.head.appendChild(st);
+    }
+    sheet.innerHTML = "";
+    sheet.appendChild(clone);
+    setTimeout(() => { window.print(); }, 50);
   });
   makerApplyCase();
 })();
