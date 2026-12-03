@@ -4169,9 +4169,11 @@ renderMenuCase();
 function makerApplyStaff() {
   if (typeof myName === "undefined" || !myName) return;
   document.querySelectorAll('#mkInvForm [name="co-staff"], #mkRecForm [name="co2-staff"]').forEach((el) => { if (!el.value) el.value = myName; });
+  if (window.mkSchedulePrint) window.mkSchedulePrint();
 }
 function makerApplyCase() {
   makerApplyStaff();
+  if (window.mkSchedulePrint) window.mkSchedulePrint();   // 案件番号・宛名・担当者が入るので、印刷用シートを組み立て直す
   const cur = currentCase();
   if (!cur || !cur.caseNo) return;
   const invNo = document.getElementById("mkInvNo");
@@ -4289,6 +4291,7 @@ function makerApplyCase() {
     srcEls.forEach((el, i) => { const span = document.createElement("span"); span.textContent = el.value || ""; span.className = "mk-pv"; dstEls[i].replaceWith(span); });
     clone.removeAttribute("hidden");
     clone.removeAttribute("id");
+    clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));   // 先に組み立てた複製が画面に残るので、IDを重複させない
     clone.querySelectorAll(".mk-add").forEach((el) => el.remove());
     if (clone.querySelectorAll(".mk-table tbody tr").length > 6) clone.classList.add("pv-dense");
     return clone;
@@ -4307,16 +4310,37 @@ function makerApplyCase() {
     clone.remove(); m.remove();
     return z;
   }
-  document.getElementById("mkPrint").addEventListener("click", () => {
+  // 印刷用シートは、入力の変更・表示の切り替えのあとに先に組み立てておく。ボタンを押したときは、すぐ印刷画面を開くだけ
+  // （押した時に組み立てると、複製・縮小の計算の分だけ遅れるため）
+  let builtSig = null, prepTimer = null;
+  const printSig = () => mkCurrent + "\u0001" + [...(mkCurrent === "invoice" ? invF : recF).querySelectorAll("input, textarea, select")].map((el) => el.value).join("\u0001");
+  function prepPrint() {
+    prepTimer = null;
     ensurePrintStyle();
+    const sig = printSig();
+    if (sig === builtSig) return;
     const clone = buildPrintClone(mkCurrent === "invoice" ? invF : recF);
     fitToPage(clone);
     let sheet = document.getElementById("printSheet");
     if (!sheet) { sheet = document.createElement("div"); sheet.id = "printSheet"; sheet.className = "pv"; document.body.appendChild(sheet); }
     sheet.innerHTML = "";
     sheet.appendChild(clone);
-    setTimeout(() => { window.print(); }, 50);
+    builtSig = sig;
+  }
+  function schedulePrep() {
+    clearTimeout(prepTimer);
+    prepTimer = setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(prepPrint, { timeout: 1500 }); else prepPrint(); }, 250);
+  }
+  window.mkSchedulePrint = schedulePrep;   // 案件の切り替えなど、入力以外で中身が変わったときに呼ぶ
+  [invF, recF].forEach((f) => { f.addEventListener("input", schedulePrep); f.addEventListener("change", schedulePrep); });
+  document.getElementById("mkAddRow").addEventListener("click", schedulePrep);
+  tabInv.addEventListener("click", schedulePrep);
+  tabRec.addEventListener("click", schedulePrep);
+  document.getElementById("mkPrint").addEventListener("click", () => {
+    prepPrint();   // 先に組み立て済み（中身が同じ）なら、何もせず戻る。変わっていた時だけ、ここで組み立てる
+    window.print();
   });
+  schedulePrep();
   makerApplyCase();
 })();
 
