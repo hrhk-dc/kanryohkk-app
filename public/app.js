@@ -3993,7 +3993,7 @@ window.dcVisitBridge = {
   const loading = document.getElementById("docLoading");
   if (!viewer || !frame || !scroll) return;
   let pdfJsPromise = null;
-  let pdfZoom = 1, lastPdf = null, pendingScroll = null;
+  let pdfZoom = 1, lastPdf = null, pendingScroll = null, pendingScrollAbs = null, pdfWrap = null;
   const zoomBar = document.createElement("div");
   zoomBar.className = "doc-zoom hidden";
   zoomBar.innerHTML = "<button type=\"button\" class=\"doc-zoom-btn\" data-z=\"out\">−</button><span class=\"doc-zoom-label\">100%</span><button type=\"button\" class=\"doc-zoom-btn\" data-z=\"in\">＋</button>";
@@ -4011,6 +4011,37 @@ window.dcVisitBridge = {
     pdfZoom = nz;
     renderPdf(lastPdf.url, lastPdf.altUrl);
   });
+  let pinch = null;
+  scroll.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2 && lastPdf && pdfWrap) {
+      const r = scroll.getBoundingClientRect();
+      const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2, my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      pinch = { d0: d, z0: pdfZoom, ox: scroll.scrollLeft + mx - r.left, oy: scroll.scrollTop + my - r.top, vx: mx - r.left, vy: my - r.top, nz: pdfZoom };
+      pdfWrap.style.transformOrigin = pinch.ox + "px " + pinch.oy + "px";
+    }
+  }, { passive: true });
+  scroll.addEventListener("touchmove", (e) => {
+    if (pinch && e.touches.length === 2) {
+      e.preventDefault();
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      pinch.nz = Math.min(3, Math.max(1, pinch.z0 * d / pinch.d0));
+      pdfWrap.style.transform = "scale(" + (pinch.nz / pinch.z0) + ")";
+    }
+  }, { passive: false });
+  const pinchEnd = (e) => {
+    if (!pinch || e.touches.length >= 2) return;
+    const p = pinch; pinch = null;
+    if (pdfWrap) pdfWrap.style.transform = "";
+    if (Math.abs(p.nz - p.z0) > 0.01) {
+      const ratio = p.nz / p.z0;
+      pendingScrollAbs = { left: p.ox * ratio - p.vx, top: p.oy * ratio - p.vy };
+      pdfZoom = Math.round(p.nz * 20) / 20;
+      renderPdf(lastPdf.url, lastPdf.altUrl);
+    }
+  };
+  scroll.addEventListener("touchend", pinchEnd);
+  scroll.addEventListener("touchcancel", pinchEnd);
   function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve();
     if (!pdfJsPromise) {
@@ -4046,6 +4077,7 @@ window.dcVisitBridge = {
       const wrap = document.createElement("div");
       wrap.style.width = (pdfZoom * 100) + "%";
       scroll.appendChild(wrap);
+      pdfWrap = wrap;
       const W = (scroll.clientWidth || window.innerWidth) * pdfZoom;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const STRIP = 1400;
@@ -4069,7 +4101,8 @@ window.dcVisitBridge = {
           await page.render({ canvasContext: ctx, viewport: vpFull, transform: [1, 0, 0, 1, 0, -Math.floor(topCss * dpr)] }).promise;
         }
       }
-      if (pendingScroll) { scroll.scrollLeft = pendingScroll.x * scroll.scrollWidth; scroll.scrollTop = pendingScroll.y * scroll.scrollHeight; pendingScroll = null; }
+      if (pendingScrollAbs) { scroll.scrollLeft = pendingScrollAbs.left; scroll.scrollTop = pendingScrollAbs.top; pendingScrollAbs = null; pendingScroll = null; }
+      else if (pendingScroll) { scroll.scrollLeft = pendingScroll.x * scroll.scrollWidth; scroll.scrollTop = pendingScroll.y * scroll.scrollHeight; pendingScroll = null; }
       setLoading(false);
     } catch (e) {
       setLoading(false);
