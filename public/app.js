@@ -782,6 +782,7 @@ let reportReturnTab = null;
 const TAB_NAMES = ["home", "today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs", "materials"];
 const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
 function showTab(name) {
+  if (name === "docs" && window.dcOpenMaker && window.dcOpenMaker()) return;   // 請求書・領収書メーカーは、他の資料と同じ全画面ビューアで開く
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   document.querySelectorAll("[data-menu-tab]").forEach((b) => b.classList.toggle("current", b.dataset.menuTab === name));
@@ -4138,7 +4139,30 @@ window.dcVisitBridge = {
     } else showFrame(src);
   }
   document.querySelectorAll(".doc-item[data-doc-src], [data-doc-open][data-doc-src]").forEach((b) => b.addEventListener("click", () => openDoc(b)));
+  // 請求書・領収書メーカー：他の資料と同じ全画面ビューアの中に出す（カードは初回に移すだけで、入力欄・計算・印刷の仕組みはそのまま）
+  const makerBox = document.getElementById("docMaker");
+  let makerOpen = false;
+  window.dcMakerOpen = () => makerOpen;
+  window.dcOpenMaker = () => {
+    const card = document.querySelector("#tab-docs > .card") || (makerBox && makerBox.querySelector(":scope > .card"));
+    if (!makerBox || !card) return false;
+    if (card.parentNode !== makerBox) makerBox.appendChild(card);
+    if (typeof setMenu === "function") setMenu(false);
+    lastPdf = null; setZoomUi();
+    frame.classList.add("hidden"); frame.src = "about:blank";
+    scroll.classList.add("hidden"); scroll.innerHTML = ""; setLoading(false);
+    makerBox.classList.remove("hidden"); makerBox.scrollTop = 0;
+    viewer.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    makerOpen = true;
+    makerApplyCase();
+    return true;
+  };
   document.getElementById("docBack")?.addEventListener("click", () => {
+    const wasMaker = makerOpen;
+    makerOpen = false;
+    if (makerBox) makerBox.classList.add("hidden");
+    if (wasMaker) showTab("materials");   // メーカーから戻る時は、資料一覧（資料タブ）へ
     lastPdf = null; pdfZoom = 1; setZoomUi();
     viewer.classList.add("hidden");
     frame.src = "about:blank";
@@ -4281,7 +4305,7 @@ function makerApplyCase() {
     const st = document.createElement("style");
     st.id = "printSheetStyle";
     st.textContent = "@media screen{#printSheet{display:none}}"
-      + "@media print{@page{size:A4;margin:10mm}html{color-scheme:light!important}html,body{background:#fff!important;margin:0!important;padding:0!important}body>*:not(#printSheet){display:none!important}#printSheet{display:block!important}}"
+      + "@media print{@page{size:A4;margin:10mm}html{color-scheme:light!important}html,body{background:#fff!important;margin:0!important;padding:0!important;overflow:visible!important;height:auto!important}body>*:not(#printSheet){display:none!important}#printSheet{display:block!important}}"
       + ".pv{font-family:sans-serif;color:#1a1a1a;background:#fff;font-size:12px;line-height:1.45}"
       + ".pv .mk-sheet{background:#fff;color:#1a1a1a;padding:0;border-radius:0;font-size:12px;line-height:1.45}"
       + ".pv .mk-title{text-align:center;font-size:20px;letter-spacing:.45em;margin:0 0 4px;font-weight:700}"
@@ -4400,7 +4424,9 @@ function makerApplyCase() {
     // 資料ビューアは、左端から右へスワイプした時だけ閉じる
     const viewer = document.getElementById("docViewer");
     if (viewer && !viewer.classList.contains("hidden") && startX <= 28 && dx >= 64 && Math.abs(dy) <= 42) {
+      const wasMaker = window.dcMakerOpen && window.dcMakerOpen();
       document.getElementById("docBack")?.click();
+      if (wasMaker) showTab("home");   // 請求書・領収書メーカーは、左端スワイプでホームへ戻る
     }
   }, { passive: true });
 }
