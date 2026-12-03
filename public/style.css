@@ -2299,3 +2299,7 @@ button.home-bar-cell:active { transform: scale(.97); }
   #tab-docs > .card { margin-left: -10px; margin-right: -10px; padding: 18px 10px 16px; }
   #tab-docs .mk-sheet { padding: 16px 10px 18px; border-radius: 12px; }
 }
+
+/* ---------- 請求書・領収書メーカー：会社情報（固定表示）と項目の追加 ---------- */
+.mk-fixed { padding: 2px 4px; font-size: 13px; color: #1a1a1a; }
+.mk-add { margin: 0 0 12px; }

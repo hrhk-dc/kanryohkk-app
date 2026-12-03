@@ -589,9 +589,9 @@
               <div><input type="date" name="inv-date" aria-label="発行日"></div>
               <div class="mk-no-row">請求書番号：<input type="text" class="mk-no" id="mkInvNo" name="inv-no" placeholder="案件番号" aria-label="請求書番号"></div>
               <div class="mk-issuer">
-                <div><input type="text" name="co" value="株式会社DC" aria-label="会社名"></div>
-                <div><input type="text" name="co-addr" value="〒335-0022 埼玉県戸田市上戸田2-40-13-203" aria-label="住所"></div>
-                <div class="mk-lbl"><span>Email：</span><input type="text" name="co-mail" value="hrhk@dc-hm.com" aria-label="メール"></div>
+                <div class="mk-fixed">株式会社DC</div>
+                <div class="mk-fixed">〒335-0022 埼玉県戸田市上戸田2-40-13-203</div>
+                <div class="mk-fixed">Email：hrhk@dc-hm.com</div>
                 <div class="mk-lbl"><span>担当者：</span><input type="text" name="co-staff" placeholder="担当者名" aria-label="担当者"></div>
               </div>
             </div>
@@ -603,6 +603,7 @@
             <thead><tr><th style="width:36px">No.</th><th>品目・内容</th><th style="width:32%">金額（税込）</th></tr></thead>
             <tbody id="mkInvItems"></tbody>
           </table>
+          <button type="button" class="btn small mk-add" id="mkAddRow">項目を追加</button>
           <table class="mk-summary">
             <tr><th>小計（税抜）</th><td><input type="text" class="mk-num" name="inv-subtotal" placeholder="¥0" aria-label="小計（税抜）"></td></tr>
             <tr><th>税率内訳</th><td><input type="text" class="mk-num" name="inv-tax-breakdown" placeholder="例：10%対象 ¥50,000（消費税 ¥5,000）" aria-label="税率内訳"></td></tr>
@@ -641,9 +642,9 @@
           </div>
           <div class="mk-block"><div class="mk-label">備考</div><textarea name="rec-note" rows="2" placeholder="備考があればここに（任意）" aria-label="備考"></textarea></div>
           <div class="mk-issuer">
-            <div><input type="text" name="co2" value="株式会社DC" aria-label="会社名"></div>
-            <div><input type="text" name="co2-addr" value="〒335-0022 埼玉県戸田市上戸田2-40-13-203" aria-label="住所"></div>
-            <div class="mk-lbl"><span>Email：</span><input type="text" name="co2-mail" value="hrhk@dc-hm.com" aria-label="メール"></div>
+            <div class="mk-fixed">株式会社DC</div>
+            <div class="mk-fixed">〒335-0022 埼玉県戸田市上戸田2-40-13-203</div>
+            <div class="mk-fixed">Email：hrhk@dc-hm.com</div>
             <div class="mk-lbl"><span>担当者：</span><input type="text" name="co2-staff" placeholder="担当者名" aria-label="担当者"></div>
           </div>
         </form>

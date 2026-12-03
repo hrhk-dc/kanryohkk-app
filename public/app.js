@@ -741,6 +741,7 @@ function subscribeMe() {
     renderAllExtras();
     // 開いている入力欄で、まだ何も書いていない担当者名に反映
     document.querySelectorAll('[data-field-id="personName"]').forEach((el) => { if (!el.value && myName) el.value = myName; });
+    makerApplyStaff();
     document.querySelectorAll("input[data-fix-name]").forEach((cb) => {
       const v = cb.closest(".person-wrap")?.querySelector("input[data-field-id]")?.value.trim();
       cb.checked = !!myName && v === myName;
@@ -4164,7 +4165,13 @@ document.addEventListener("click", (e) => {
 renderMenuCase();
 
 /* ---------- 請求書・領収書メーカー（アプリ内蔵） ---------- */
+// 担当者欄：ログイン中の人の名前（固定した名前 myName）を、空のときだけ自動で入れる。入った後も書き換えられる
+function makerApplyStaff() {
+  if (typeof myName === "undefined" || !myName) return;
+  document.querySelectorAll('#mkInvForm [name="co-staff"], #mkRecForm [name="co2-staff"]').forEach((el) => { if (!el.value) el.value = myName; });
+}
 function makerApplyCase() {
+  makerApplyStaff();
   const cur = currentCase();
   if (!cur || !cur.caseNo) return;
   const invNo = document.getElementById("mkInvNo");
@@ -4191,11 +4198,16 @@ function makerApplyCase() {
   const yen = (n) => (n < 0 ? "-¥" : "¥") + fmt(Math.abs(n));
   const q = (root, name) => root.querySelector('[name="' + name + '"]');
   const tbody = document.getElementById("mkInvItems");
+  // 品目の行：初めは4行。「項目を追加」で増やせる
+  const rowHtml = (i) => "<tr><td class=\"mk-ctr\">" + (i + 1) + "</td><td><input type=\"text\" placeholder=\"品目・内容" + (i + 1) + "\" value=\"" + (i === 0 ? "MISERU＋〇万円プラン" : "") + "\" aria-label=\"品目・内容" + (i + 1) + "\"></td><td><input type=\"text\" class=\"mk-num\" placeholder=\"¥0\" aria-label=\"金額" + (i + 1) + "\"></td></tr>";
   let rowsHtml = "";
-  for (let i = 0; i < 10; i++) {
-    rowsHtml += "<tr><td class=\"mk-ctr\">" + (i + 1) + "</td><td><input type=\"text\" placeholder=\"品目・内容" + (i + 1) + "\" value=\"" + (i === 0 ? "MISERU＋〇万円プラン" : "") + "\" aria-label=\"品目・内容" + (i + 1) + "\"></td><td><input type=\"text\" class=\"mk-num\" placeholder=\"¥0\" aria-label=\"金額" + (i + 1) + "\"></td></tr>";
-  }
+  for (let i = 0; i < 4; i++) rowsHtml += rowHtml(i);
   tbody.innerHTML = rowsHtml;
+  document.getElementById("mkAddRow").addEventListener("click", () => {
+    const n = tbody.rows.length;
+    tbody.insertAdjacentHTML("beforeend", rowHtml(n));
+    tbody.rows[n].querySelector("input")?.focus();
+  });
   q(invF, "inv-date").value = todayStr();
   q(invF, "inv-due").value = addDays(todayStr(), 7);
   q(recF, "rec-date").value = todayStr();
@@ -4237,33 +4249,70 @@ function makerApplyCase() {
   }
   tabInv.addEventListener("click", () => mkShow("invoice"));
   tabRec.addEventListener("click", () => mkShow("receipt"));
-    document.getElementById("mkPrint").addEventListener("click", () => {
-    const form = mkCurrent === "invoice" ? invF : recF;
+  // 印刷・PDF：A4・1枚に収める。印刷の見た目は .pv で決め、画面と同じ向きの余白・文字を詰めたレイアウトにする。
+  // 項目が多いときは、1枚に入る大きさまで縮小して（zoom）から印刷する（測るのは画面の外に置いた同じ幅の複製）
+  const PV_W = 718, PV_H = 1000;   // A4の印刷範囲（幅190mm・高さ277mm）をpxにしたもの。高さは少し余裕を見る
+  function ensurePrintStyle() {
+    if (document.getElementById("printSheetStyle")) return;
+    const st = document.createElement("style");
+    st.id = "printSheetStyle";
+    st.textContent = "@media screen{#printSheet{display:none}}"
+      + "@media print{@page{size:A4;margin:10mm}html{color-scheme:light!important}html,body{background:#fff!important;margin:0!important;padding:0!important}body>*:not(#printSheet){display:none!important}#printSheet{display:block!important}}"
+      + ".pv{font-family:sans-serif;color:#1a1a1a;background:#fff;font-size:12px;line-height:1.45}"
+      + ".pv .mk-sheet{background:#fff;color:#1a1a1a;padding:0;border-radius:0;font-size:12px;line-height:1.45}"
+      + ".pv .mk-title{text-align:center;font-size:20px;letter-spacing:.45em;margin:0 0 4px;font-weight:700}"
+      + ".pv .mk-rule{border:none;border-top:2px solid #1a1a1a;margin:0 0 8px}"
+      + ".pv .mk-meta{display:flex;gap:20px;justify-content:space-between}"
+      + ".pv .mk-meta-left{flex:1 1 50%}.pv .mk-meta-right{flex:0 1 46%;margin-left:auto}"
+      + ".pv .mk-atena-row{display:flex;gap:6px;border-bottom:1.5px solid #1a1a1a;padding-bottom:3px;font-size:14px;font-weight:600}"
+      + ".pv .mk-block{margin-top:8px}.pv .mk-label{font-size:10px;color:#555;margin-bottom:2px;font-weight:700}"
+      + ".pv .mk-no-row{margin-top:4px;font-weight:600}.pv .mk-issuer{margin-top:6px;display:grid;gap:1px}"
+      + ".pv .mk-lbl{display:flex;gap:4px}.pv .mk-fixed{padding:0}"
+      + ".pv .mk-greeting{margin:8px 0 4px}.pv .mk-subject{margin:4px 0}.pv .mk-tadashi,.pv .mk-confirm{margin:8px 0 4px}"
+      + ".pv .mk-total-box{display:flex;justify-content:center;gap:8px;border:2px solid #1a1a1a;padding:6px;font-size:15px;font-weight:700;margin:8px 0}"
+      + ".pv .mk-rec-amount{display:flex;justify-content:center;gap:8px;border-bottom:2px solid #1a1a1a;padding:8px 0 6px;font-size:17px;font-weight:700}"
+      + ".pv table{width:100%;border-collapse:collapse;margin:8px 0}"
+      + ".pv th,.pv td{border:1px solid #999;padding:4px 6px;text-align:left}.pv th{background:#f2f2f2;font-weight:700}"
+      + ".pv .pv-dense td,.pv .pv-dense th{padding:2px 6px}"
+      + ".pv .mk-summary{width:56%;margin-left:auto}.pv .mk-grand th,.pv .mk-grand td{font-weight:800;background:#ececec}"
+      + ".pv .mk-num{text-align:right}.pv .mk-ctr{text-align:center;color:#555}.pv .mk-rate{text-align:right}"
+      + ".pv .mk-bank{white-space:pre-line;background:#f7f7f7;border:1px solid #ddd;padding:6px 8px;margin-bottom:4px}"
+      + ".pv .mk-pv{white-space:pre-wrap}"
+      + "#printMeasure{position:fixed;left:-10000px;top:0;visibility:hidden}";
+    document.head.appendChild(st);
+  }
+  // 印刷用の複製を作る（入力欄は文字に置き換え、画面だけのボタン・空の補足欄は外す）
+  function buildPrintClone(form) {
     const clone = form.cloneNode(true);
     const srcEls = form.querySelectorAll("input, textarea, select");
     const dstEls = clone.querySelectorAll("input, textarea, select");
     srcEls.forEach((el, i) => { const span = document.createElement("span"); span.textContent = el.value || ""; span.className = "mk-pv"; dstEls[i].replaceWith(span); });
     clone.removeAttribute("hidden");
+    clone.removeAttribute("id");
+    clone.querySelectorAll(".mk-add").forEach((el) => el.remove());
+    if (clone.querySelectorAll(".mk-table tbody tr").length > 6) clone.classList.add("pv-dense");
+    return clone;
+  }
+  // 1枚に入る倍率を決める（1.0から少しずつ縮める。下限0.55）
+  function fitToPage(clone) {
+    let m = document.getElementById("printMeasure");
+    if (m) m.remove();
+    m = document.createElement("div");
+    m.id = "printMeasure"; m.className = "pv"; m.style.width = PV_W + "px";
+    m.appendChild(clone);
+    document.body.appendChild(m);
+    let z = 1;
+    clone.style.zoom = "1";
+    while (m.offsetHeight > PV_H && z > 0.55) { z = Math.round((z - 0.02) * 100) / 100; clone.style.zoom = String(z); }
+    clone.remove(); m.remove();
+    return z;
+  }
+  document.getElementById("mkPrint").addEventListener("click", () => {
+    ensurePrintStyle();
+    const clone = buildPrintClone(mkCurrent === "invoice" ? invF : recF);
+    fitToPage(clone);
     let sheet = document.getElementById("printSheet");
-    if (!sheet) {
-      sheet = document.createElement("div");
-      sheet.id = "printSheet";
-      document.body.appendChild(sheet);
-      const st = document.createElement("style");
-      st.textContent = "@media screen{#printSheet{display:none}}"
-        + "@media print{body>*:not(#printSheet){display:none!important}"
-        + "#printSheet{display:block!important;font-family:sans-serif;color:#1a1a1a}"
-        + "#printSheet h3{text-align:center;font-size:22px;letter-spacing:.4em;margin:6px 0}"
-        + "#printSheet hr{border:none;border-top:2px solid #1a1a1a}"
-        + "#printSheet table{width:100%;border-collapse:collapse;margin:12px 0}"
-        + "#printSheet th,#printSheet td{border:1px solid #999;padding:6px 8px;text-align:left}"
-        + "#printSheet .mk-meta{display:flex;gap:24px;justify-content:space-between}"
-        + "#printSheet .mk-total-box{border:2px solid #1a1a1a;padding:10px;text-align:center;font-size:16px;margin:12px 0}"
-        + "#printSheet .mk-summary{width:56%;margin-left:auto}"
-        + "#printSheet .mk-ctr{text-align:center;color:#555}"
-        + "#printSheet .mk-bank{white-space:pre-line}}";
-      document.head.appendChild(st);
-    }
+    if (!sheet) { sheet = document.createElement("div"); sheet.id = "printSheet"; sheet.className = "pv"; document.body.appendChild(sheet); }
     sheet.innerHTML = "";
     sheet.appendChild(clone);
     setTimeout(() => { window.print(); }, 50);
