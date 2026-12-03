@@ -3615,7 +3615,8 @@ function applyDemoUrls() {
     const d = v.caseNo && demoUrls[String(v.caseNo).toUpperCase()];
     const manual = itemVal(v.items, "demoUrl"); // 編集画面で入れたURLを優先
     if (manual) v.demoUrl = manual;
-    else if (d?.url) v.demoUrl = d.url;
+    else if (d?.url) { v.demoUrl = d.url; v.kvDemo = true; }
+    else if (v.kvDemo) { delete v.demoUrl; delete v.kvDemo; }   // 登録が解除されたら、次の読み込みを待たず、すぐ「デモサイトを開く」を消す
   });
 }
 async function loadDemoUrls() {

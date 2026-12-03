@@ -2,6 +2,8 @@
 //
 // 保存（Claude Codeから）：
 //   POST /api/demo-url  { "caseNo": "A012", "url": "https://xxx.pages.dev", "token": "合言葉" }
+// 登録の解除（その案件のデモURLを消す。アプリの訪問リストから「デモサイトを開く」が消える）：
+//   POST /api/demo-url  { "caseNo": "A012", "delete": true, "token": "合言葉" }   ※DELETEメソッドではなく、同じPOSTで delete:true を付ける
 // 取得（アプリから・ログイン中のメンバーだけ）：
 //   GET  /api/demo-url  （Authorization: Bearer <FirebaseのIDトークン>）
 //
