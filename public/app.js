@@ -3067,10 +3067,11 @@ function renderHome() {
   $("#homeDate").textContent = fmtDateJa(t);
   const won = (r) => itemVal(r.items, "result") === "成約";
   const month = t.slice(0, 7);
-  const mV = visits.filter((v) => (v.visitDate || "").startsWith(month));
+  const mV = visits.filter((v) => (v.visitDate || "").startsWith(month));   // 予定日が今月の訪問（成約率の「訪問が0件なら—」の判定用。従来どおり）
+  const mVDone = mV.filter((v) => visitStatus(v).done);                      // そのうち完了報告があるもの（今日の「訪問完了数」と同じ判定）
   const mR = reports.filter((r) => (statsDay(r) || "").startsWith(month));
   const mW = mR.filter(won).length;
-  $("#hmVisits").textContent = mV.length;
+  $("#hmVisits").textContent = mVDone.length;
   $("#hmWon").textContent = mW;
   $("#hmRate").textContent = rateTxt(mW, mR.length, mV.length);
   $("#hmRevisit").textContent = reports.filter((r) => ["検討中", "不在"].includes(itemVal(r.items, "result"))).length;
