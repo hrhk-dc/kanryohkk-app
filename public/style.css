@@ -2286,3 +2286,14 @@ button.home-bar-cell:active { transform: scale(.97); }
 .mk-tadashi input { flex: 1; }
 .mk-confirm { margin: 4px 0 10px; }
 .mk-rate { text-align: right; }
+
+/* ---------- 説明文の箇条書き（請求書・領収書メーカー／一括取り込み） ---------- */
+.help-list { margin: 0 0 14px; padding-left: 1.3em; font-size: 14.5px; line-height: 1.85; color: var(--text); }
+.help-list li { margin: 2px 0; padding-left: 2px; }
+.bulk-box.compact .bulk-help .help-list { margin: 8px 0 0; font-size: 13.5px; line-height: 1.8; }
+
+/* ---------- 請求書・領収書メーカーの幅（画面表示だけ。印刷・PDFのA4は #printSheet 側の規則のまま） ---------- */
+@media screen and (max-width: 600px) {
+  #tab-docs > .card { margin-left: -10px; margin-right: -10px; padding: 18px 10px 16px; }
+  #tab-docs .mk-sheet { padding: 16px 10px 18px; border-radius: 12px; }
+}
