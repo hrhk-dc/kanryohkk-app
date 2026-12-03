@@ -4004,6 +4004,7 @@ window.dcVisitBridge = {
   if (!viewer || !frame || !scroll) return;
   let pdfJsPromise = null;
   let pdfZoom = 1, lastPdf = null, lastImg = null, pendingScroll = null, pendingScrollAbs = null, pdfWrap = null;
+  window.dcDocSwipeState = () => ({ zoom: pdfZoom, left: scroll.scrollLeft });
   const zoomBar = document.createElement("div");
   zoomBar.className = "doc-zoom hidden";
   zoomBar.innerHTML = "<button type=\"button\" class=\"doc-zoom-btn\" data-z=\"out\">−</button><span class=\"doc-zoom-label\">100%</span><button type=\"button\" class=\"doc-zoom-btn\" data-z=\"in\">＋</button>";
@@ -4429,26 +4430,78 @@ function makerApplyCase() {
 })();
 
 /* ---------- スワイプで開いているものを閉じる ---------- */
-{ let swX = null, swY = null;
-  document.addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; swX = t.clientX; swY = t.clientY; }, { passive: true });
+/* 資料ビューアは指についてきて、離したら滑って閉じる（または元に戻る）。
+   ズーム中は画像の横スクロールを優先し、左端まで戻した時だけ閉じられる。 */
+{ let swX = null, swY = null, swTrack = false, swLastX = 0, swLastT = 0, swVx = 0, swClosing = false;
+  const viewerEl = () => document.getElementById("docViewer");
+  const canSwipeViewer = () => {
+    const v = viewerEl();
+    if (!v || v.classList.contains("hidden")) return false;
+    if (menuLayer.classList.contains("open")) return false;
+    const st = window.dcDocSwipeState ? window.dcDocSwipeState() : { zoom: 1, left: 0 };
+    return st.zoom <= 1.01 || st.left <= 0;
+  };
+  const closeViewer = () => {
+    const wasMaker = window.dcMakerOpen && window.dcMakerOpen();
+    document.getElementById("docBack")?.click();
+    if (wasMaker) showTab("home");   // 請求書・領収書メーカーは、左端スワイプでホームへ戻る
+  };
+  const resetViewerTransform = () => {
+    const v = viewerEl(); if (!v) return;
+    v.style.transition = ""; v.style.transform = ""; v.style.opacity = "";
+  };
+  document.addEventListener("touchstart", (e) => {
+    if (swClosing || e.touches.length !== 1) { swTrack = false; return; }
+    const t = e.changedTouches[0]; swX = t.clientX; swY = t.clientY; swLastX = swX; swLastT = performance.now(); swVx = 0;
+    const maker = window.dcMakerOpen && window.dcMakerOpen();
+    swTrack = canSwipeViewer() && (!maker || swX <= 40);
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!swTrack || swClosing || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - swX, dy = t.clientY - swY;
+    const now = performance.now();
+    swVx = (t.clientX - swLastX) / Math.max(1, now - swLastT); swLastX = t.clientX; swLastT = now;
+    if (dx < 0) { swTrack = false; resetViewerTransform(); return; }
+    if (dx > 12 && Math.abs(dy) < dx * 0.7) {
+      e.preventDefault();
+      const v = viewerEl(); if (!v) return;
+      v.style.transition = "none";
+      v.style.transform = "translateX(" + dx + "px)";
+      v.style.opacity = String(Math.max(0.35, 1 - dx / (window.innerWidth * 1.2)));
+    }
+  }, { passive: false });
   document.addEventListener("touchend", (e) => {
     if (swX === null) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - swX, dy = t.clientY - swY, startX = swX;
-    swX = null;
+    const wasTracking = swTrack; swX = null; swTrack = false;
     // メニューが開いている時は、右へのスワイプで閉じる（始めた場所は問わない）
     if (menuLayer.classList.contains("open")) {
       if (dx >= 48 && Math.abs(dy) <= 60) setMenu(false);
       return;
     }
-    // 資料ビューアは、左端から右へスワイプした時だけ閉じる
-    const viewer = document.getElementById("docViewer");
-    if (viewer && !viewer.classList.contains("hidden") && startX <= 28 && dx >= 64 && Math.abs(dy) <= 42) {
-      const wasMaker = window.dcMakerOpen && window.dcMakerOpen();
-      document.getElementById("docBack")?.click();
-      if (wasMaker) showTab("home");   // 請求書・領収書メーカーは、左端スワイプでホームへ戻る
+    const v = viewerEl();
+    if (v && !v.classList.contains("hidden")) {
+      if (wasTracking) {
+        if ((dx >= 90 || (dx >= 50 && swVx > 0.4)) && Math.abs(dy) < 80) {
+          swClosing = true;
+          v.style.transition = "transform .22s ease-out, opacity .22s ease-out";
+          v.style.transform = "translateX(100%)";
+          v.style.opacity = "0";
+          setTimeout(() => { closeViewer(); resetViewerTransform(); swClosing = false; }, 230);
+        } else {
+          v.style.transition = "transform .2s ease-out, opacity .2s ease-out";
+          v.style.transform = ""; v.style.opacity = "";
+          setTimeout(resetViewerTransform, 220);
+        }
+        return;
+      }
+      // 従来の判定（タッチの動きを拾えなかった時の予備）
+      if (startX <= 28 && dx >= 64 && Math.abs(dy) <= 42) closeViewer();
     }
   }, { passive: true });
+  document.addEventListener("touchcancel", () => { swX = null; swTrack = false; if (!swClosing) resetViewerTransform(); }, { passive: true });
 }
 
 /* ---------- 他アプリから戻る時のタブ指定 ---------- */
