@@ -3147,7 +3147,15 @@ function dupVisitsOfRow(row) {
   if (!row) return [];
   const val = (id) => row.querySelector(`[data-field-id="${CSS.escape(id)}"]`)?.value.trim() || "";
   const mapsField = formats.visit.find((f) => f.type === "maps");
-  return findDupVisits(mapsField ? val(mapsField.id) : "", val("shopName"), val("city") || val("ward"));
+  // 警告の出し分け（新しい案件番号の順なので、先頭が最新）
+  //  ・後日訪問リストにあるもの：今までどおり出す
+  //  ・「以前訪問済み」：完了報告済み（visitStatus の done）の案件がある時だけ。過去分がすべて未報告なら出さない
+  //  ・「すでに訪問リストに登録されています」：予定タブに入っている（後日訪問ではなく、訪問日がある）時だけ
+  return findDupVisits(mapsField ? val(mapsField.id) : "", val("shopName"), val("city") || val("ward")).filter((v) => {
+    if (isLaterVisit(v)) return true;
+    if (wasVisited(v)) return visitStatus(v).done;
+    return !!v.visitDate;
+  });
 }
 const wasVisited = (v) => visitStatus(v).done || (v.visitDate && v.visitDate < today());
 function dupText(hits) {
