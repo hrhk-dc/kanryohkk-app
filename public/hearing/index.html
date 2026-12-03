@@ -197,7 +197,7 @@ document.getElementById('copyBtn').addEventListener('click',async()=>{
 </script>
 <script>
 // 完了報告アプリの中（iframe）で開いている時だけ、画面の左端から右へスワイプすると、親へ「閉じる」を伝える
-(function(){var x=null,y=0;document.addEventListener("touchstart",function(e){var t=e.changedTouches[0];x=t.clientX<=24?t.clientX:null;y=t.clientY;},{passive:true});document.addEventListener("touchend",function(e){if(x===null)return;var t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;x=null;if(dx>=60&&Math.abs(dy)<=50&&window.parent!==window){try{window.parent.postMessage({type:"dc-close-doc"},location.origin)}catch(_){}}},{passive:true});})();
+(function(){var x=null,y=0;document.addEventListener("touchstart",function(e){var t=e.changedTouches[0];x=t.clientX<=24?t.clientX:null;y=t.clientY;},{passive:true});document.addEventListener("touchend",function(e){if(x===null)return;var t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;x=null;if(dx>=60&&Math.abs(dy)<=50&&window.parent!==window){try{window.parent.postMessage({type:"dc-go-home"},location.origin)}catch(_){}}},{passive:true});})();
 </script>
 </body>
 </html>

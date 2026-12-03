@@ -4076,10 +4076,28 @@ window.dcVisitBridge = {
     return pdfJsPromise;
   }
   function setLoading(on) { loading.classList.toggle("hidden", !on); }
-  function showFrame(src) { scroll.classList.add("hidden"); scroll.innerHTML = ""; frame.src = src; frame.classList.remove("hidden"); setLoading(false); }
+  // iframe の URL を変える時は、履歴を増やさない location.replace を使う。
+  // （frame.src の書き換えだと、iPhone では iframe の履歴が積まれ、左端スワイプ＝「戻る」で iframe が空白に戻って、白い画面に「← 資料一覧」だけが残ってしまう）
+  let frameWanted = "", frameShown = false;
+  function setFrameUrl(u) {
+    const abs = new URL(u, location.href).href;
+    frameWanted = u === "about:blank" ? "" : abs;
+    frameShown = false;
+    try { frame.contentWindow.location.replace(u === "about:blank" ? "about:blank" : abs); } catch (e) { frame.src = u; }
+  }
+  // 万一、端末の「戻る」で iframe が空白に戻された時（開いているはずなのに about:blank）は、白い画面のまま残さず、ホームへ戻る
+  frame.addEventListener("load", () => {
+    if (!frameWanted || viewer.classList.contains("hidden")) return;
+    let href = ""; try { href = frame.contentWindow.location.href; } catch (e) { return; }
+    if (href !== "about:blank") { frameShown = true; return; }
+    if (!frameShown) return;   // 開く前の空白ページの読み込み完了は無視する
+    document.getElementById("docBack")?.click();
+    showTab("home");
+  });
+  function showFrame(src) { scroll.classList.add("hidden"); scroll.innerHTML = ""; setFrameUrl(src); frame.classList.remove("hidden"); setLoading(false); }
   async function renderPdf(url, altUrl) {
     lastPdf = { url, altUrl }; setZoomUi();
-    frame.classList.add("hidden"); frame.src = "about:blank";
+    frame.classList.add("hidden"); setFrameUrl("about:blank");
     scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
     try {
       await loadPdfJs();
@@ -4148,7 +4166,7 @@ window.dcVisitBridge = {
     document.body.style.overflow = "hidden";
     if (type === "pdf") renderPdf(src, fb);
     else if (type === "img") {
-      frame.classList.add("hidden"); frame.src = "about:blank";
+      frame.classList.add("hidden"); setFrameUrl("about:blank");
       scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
       const img = new Image();
       img.className = "doc-img";
@@ -4170,7 +4188,7 @@ window.dcVisitBridge = {
     if (card.parentNode !== makerBox) makerBox.appendChild(card);
     if (typeof setMenu === "function") setMenu(false);
     lastPdf = null; setZoomUi();
-    frame.classList.add("hidden"); frame.src = "about:blank";
+    frame.classList.add("hidden"); setFrameUrl("about:blank");
     scroll.classList.add("hidden"); scroll.innerHTML = ""; setLoading(false);
     makerBox.classList.remove("hidden"); makerBox.scrollTop = 0;
     viewer.classList.remove("hidden");
@@ -4186,7 +4204,7 @@ window.dcVisitBridge = {
     if (wasMaker) showTab("materials");   // メーカーから戻る時は、資料一覧（資料タブ）へ
     lastPdf = null; lastImg = null; pdfZoom = 1; setZoomUi();
     viewer.classList.add("hidden");
-    frame.src = "about:blank";
+    setFrameUrl("about:blank");
     scroll.innerHTML = "";
     document.body.style.overflow = "";
   });
