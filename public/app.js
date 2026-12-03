@@ -3990,6 +3990,24 @@ window.dcVisitBridge = {
   const loading = document.getElementById("docLoading");
   if (!viewer || !frame || !scroll) return;
   let pdfJsPromise = null;
+  let pdfZoom = 1, lastPdf = null, pendingScroll = null;
+  const zoomBar = document.createElement("div");
+  zoomBar.className = "doc-zoom hidden";
+  zoomBar.innerHTML = "<button type=\"button\" class=\"doc-zoom-btn\" data-z=\"out\">−</button><span class=\"doc-zoom-label\">100%</span><button type=\"button\" class=\"doc-zoom-btn\" data-z=\"in\">＋</button>";
+  viewer.appendChild(zoomBar);
+  const zoomLabel = zoomBar.querySelector(".doc-zoom-label");
+  const zoomStyle = document.createElement("style");
+  zoomStyle.textContent = ".doc-zoom{position:absolute;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:8px}.doc-zoom.hidden{display:none}.doc-zoom-btn{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(13,16,32,.78);color:#fff;font-size:20px;font-weight:700;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 20px rgba(0,0,0,.4)}.doc-zoom-label{color:#fff;font-size:12px;font-weight:700;background:rgba(13,16,32,.78);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 10px}.doc-scroll{overflow-x:auto}";
+  document.head.appendChild(zoomStyle);
+  function setZoomUi() { zoomLabel.textContent = Math.round(pdfZoom * 100) + "%"; zoomBar.classList.toggle("hidden", !lastPdf); }
+  zoomBar.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-z]"); if (!b || !lastPdf) return;
+    const nz = b.dataset.z === "in" ? Math.min(3, pdfZoom + 0.5) : Math.max(1, pdfZoom - 0.5);
+    if (nz === pdfZoom) return;
+    pendingScroll = { x: scroll.scrollWidth ? scroll.scrollLeft / scroll.scrollWidth : 0, y: scroll.scrollHeight ? scroll.scrollTop / scroll.scrollHeight : 0 };
+    pdfZoom = nz;
+    renderPdf(lastPdf.url, lastPdf.altUrl);
+  });
   function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve();
     if (!pdfJsPromise) {
@@ -4005,6 +4023,7 @@ window.dcVisitBridge = {
   function setLoading(on) { loading.classList.toggle("hidden", !on); }
   function showFrame(src) { scroll.classList.add("hidden"); scroll.innerHTML = ""; frame.src = src; frame.classList.remove("hidden"); setLoading(false); }
   async function renderPdf(url, altUrl) {
+    lastPdf = { url, altUrl }; setZoomUi();
     frame.classList.add("hidden"); frame.src = "about:blank";
     scroll.classList.remove("hidden"); scroll.innerHTML = ""; scroll.scrollTop = 0; setLoading(true);
     try {
@@ -4021,7 +4040,10 @@ window.dcVisitBridge = {
       try { buf = await fetchPdf(url); }
       catch (e1) { if (!altUrl) throw e1; buf = await fetchPdf(altUrl); }
       const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-      const W = scroll.clientWidth || window.innerWidth;
+      const wrap = document.createElement("div");
+      wrap.style.width = (pdfZoom * 100) + "%";
+      scroll.appendChild(wrap);
+      const W = (scroll.clientWidth || window.innerWidth) * pdfZoom;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const STRIP = 1400;
       for (let i = 1; i <= pdf.numPages; i++) {
@@ -4039,11 +4061,12 @@ window.dcVisitBridge = {
           cv.width = Math.floor(vpFull.width);
           cv.height = Math.floor(hCss * dpr);
           cv.style.height = hCss + "px";
-          scroll.appendChild(cv);
+          wrap.appendChild(cv);
           const ctx = cv.getContext("2d");
           await page.render({ canvasContext: ctx, viewport: vpFull, transform: [1, 0, 0, 1, 0, -Math.floor(topCss * dpr)] }).promise;
         }
       }
+      if (pendingScroll) { scroll.scrollLeft = pendingScroll.x * scroll.scrollWidth; scroll.scrollTop = pendingScroll.y * scroll.scrollHeight; pendingScroll = null; }
       setLoading(false);
     } catch (e) {
       setLoading(false);
@@ -4060,6 +4083,7 @@ window.dcVisitBridge = {
   }
   function openDoc(b) {
     const type = b.dataset.docType, src = b.dataset.docSrc, fb = b.dataset.docFallback;
+    pdfZoom = 1; lastPdf = null; setZoomUi();
     if (typeof setMenu === "function") setMenu(false);
     { const dc = document.getElementById("docCase"); if (dc) { const cur = currentCase(); dc.classList.toggle("hidden", !cur); if (cur) dc.textContent = "案件 " + cur.caseNo + (cur.shop ? "　" + cur.shop : ""); } }
     if (type === "link") { window.open(src, "_blank", "noopener"); return; }
@@ -4080,6 +4104,7 @@ window.dcVisitBridge = {
   }
   document.querySelectorAll(".doc-item[data-doc-src], [data-doc-open][data-doc-src]").forEach((b) => b.addEventListener("click", () => openDoc(b)));
   document.getElementById("docBack")?.addEventListener("click", () => {
+    lastPdf = null; pdfZoom = 1; setZoomUi();
     viewer.classList.add("hidden");
     frame.src = "about:blank";
     scroll.innerHTML = "";
