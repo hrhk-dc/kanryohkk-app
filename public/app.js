@@ -4201,14 +4201,36 @@ function makerApplyCase() {
   const q = (root, name) => root.querySelector('[name="' + name + '"]');
   const tbody = document.getElementById("mkInvItems");
   // 品目の行：初めは4行。「項目を追加」で増やせる
-  const rowHtml = (i) => "<tr><td class=\"mk-ctr\">" + (i + 1) + "</td><td><input type=\"text\" placeholder=\"品目・内容" + (i + 1) + "\" value=\"" + (i === 0 ? "MISERU＋〇万円プラン" : "") + "\" aria-label=\"品目・内容" + (i + 1) + "\"></td><td><input type=\"text\" class=\"mk-num\" placeholder=\"¥0\" aria-label=\"金額" + (i + 1) + "\"></td></tr>";
+  // 各行の×で消せる（確認なし。最後の1行は消せない）
+  const DEL_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const rowHtml = (i) => "<tr><td class=\"mk-ctr\">" + (i + 1) + "</td><td><input type=\"text\" placeholder=\"品目・内容" + (i + 1) + "\" value=\"" + (i === 0 ? "MISERU＋〇万円プラン" : "") + "\" aria-label=\"品目・内容" + (i + 1) + "\"></td><td><input type=\"text\" class=\"mk-num\" placeholder=\"¥0\" aria-label=\"金額" + (i + 1) + "\"></td><td class=\"mk-del-cell\"><button type=\"button\" class=\"mk-del\" aria-label=\"この行を削除\">" + DEL_SVG + "</button></td></tr>";
+  // 行の番号・入力欄の名前を振り直し、行が1つだけの時は削除ボタンを押せなくする
+  function refreshRows() {
+    [...tbody.rows].forEach((tr, i) => {
+      tr.cells[0].textContent = String(i + 1);
+      const ins = tr.querySelectorAll("input");
+      ins[0].placeholder = "品目・内容" + (i + 1); ins[0].setAttribute("aria-label", "品目・内容" + (i + 1));
+      ins[1].setAttribute("aria-label", "金額" + (i + 1));
+      tr.querySelector(".mk-del").disabled = tbody.rows.length <= 1;
+    });
+  }
   let rowsHtml = "";
   for (let i = 0; i < 4; i++) rowsHtml += rowHtml(i);
   tbody.innerHTML = rowsHtml;
+  refreshRows();
   document.getElementById("mkAddRow").addEventListener("click", () => {
     const n = tbody.rows.length;
     tbody.insertAdjacentHTML("beforeend", rowHtml(n));
+    refreshRows();
     tbody.rows[n].querySelector("input")?.focus();
+  });
+  tbody.addEventListener("click", (e) => {
+    const b = e.target.closest(".mk-del");
+    if (!b || tbody.rows.length <= 1) return;
+    b.closest("tr").remove();
+    refreshRows();
+    calcInvoice();   // ご請求金額・小計・税率内訳を計算し直す
+    schedulePrep();  // 印刷用シートも組み立て直す
   });
   q(invF, "inv-date").value = todayStr();
   q(invF, "inv-due").value = addDays(todayStr(), 7);
@@ -4220,7 +4242,7 @@ function makerApplyCase() {
   const recTotal = q(recF, "rec-total");
   const put = (f, v) => { if (!f.manual) f.el.value = v; };
   function calcInvoice() {
-    const inputs = invF.querySelectorAll("#mkInvItems tr td:last-child input");
+    const inputs = invF.querySelectorAll("#mkInvItems tr td:nth-child(3) input");
     let sum = 0, any = false;
     inputs.forEach((el) => { const n = parseAmt(el.value); if (n !== null) { sum += n; any = true; } });
     if (!any) { put(invBox, ""); put(invSub, ""); put(invBrk, ""); put(invTot, ""); return; }
@@ -4292,7 +4314,7 @@ function makerApplyCase() {
     clone.removeAttribute("hidden");
     clone.removeAttribute("id");
     clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));   // 先に組み立てた複製が画面に残るので、IDを重複させない
-    clone.querySelectorAll(".mk-add").forEach((el) => el.remove());
+    clone.querySelectorAll(".mk-add, .mk-del-cell, .mk-del-col").forEach((el) => el.remove());   // 画面だけのボタン・削除の列は印刷に出さない
     if (clone.querySelectorAll(".mk-table tbody tr").length > 6) clone.classList.add("pv-dense");
     return clone;
   }

@@ -2303,3 +2303,6 @@ button.home-bar-cell:active { transform: scale(.97); }
 /* ---------- 請求書・領収書メーカー：会社情報（固定表示）と項目の追加 ---------- */
 .mk-fixed { padding: 2px 4px; font-size: 13px; color: #1a1a1a; }
 .mk-add { margin: 0 0 12px; }
+.mk-del-cell { text-align: center; padding: 2px !important; }
+.mk-del { width: 28px; height: 28px; padding: 0; border-radius: 999px; border: 1px solid #c9ccd4; background: transparent; color: #555; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.mk-del:disabled { opacity: .3; cursor: default; }
