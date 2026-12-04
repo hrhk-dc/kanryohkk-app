@@ -2391,3 +2391,4 @@ body:has(.tabs.hide) .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom
 .row-spec .field-wrap > label { display: block; font-size: 13px; line-height: 1.35; }
 .row-spec .time-field { display: block; }
 .row-spec .time-btn { width: 100%; max-width: none; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.nav-hidden .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom)); } /* :has() が使えない端末向け（下のナビが隠れたら、バーも下の端へ滑る） */

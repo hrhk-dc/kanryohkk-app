@@ -1854,6 +1854,9 @@ function resetVisitForm() {
   renderVisitRows();
 }
 
+// 下のナビが隠れている間は body に印を付ける（新規登録・編集どちらのバーも、これで下の端へ滑る。:has() が使えない端末でも動く）
+{ const nav = document.querySelector(".tabs");
+  if (nav) { const sync = () => document.body.classList.toggle("nav-hidden", nav.classList.contains("hide")); sync(); new MutationObserver(sync).observe(nav, { attributes: true, attributeFilter: ["class"] }); } }
 // ボタンバーは、入力フォームが画面に見えている間だけ出す（フォームを過ぎて下の一覧を見ている時は、下へ滑って隠れる）
 if ("IntersectionObserver" in window) {
   const bar = $("#visitForm .visit-bar");
