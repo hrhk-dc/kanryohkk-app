@@ -2365,3 +2365,13 @@ button.home-bar-cell:active { transform: scale(.97); }
 #visitDaySeg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-radius: 26px; }
 #visitDaySeg .seg-btn { font-size: 14px; padding: 9px 6px; }
 #mapViewBtn { min-height: 40px; }
+
+/* 訪問の入力・編集フォームのボタン列：スクロールしても画面の下側（下のナビの上）に常に出る */
+.visit-bar {
+  position: sticky; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 20;
+  margin: 14px -4px 0; padding: 10px;
+  background: rgba(11, 13, 18, .78); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .1); border-radius: 26px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.visit-bar .btn { flex: 1 1 auto; }

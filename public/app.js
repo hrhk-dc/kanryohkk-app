@@ -2222,10 +2222,13 @@ async function submitVisitForm() {
         filled[0].items = filled[0].items.filter((i) => i.id !== "demoUrl");
         if (du) filled[0].items.push({ id: "demoUrl", label: "デモサイトURL", type: "url", value: du });
       }
-      await updateDoc(doc(db, "visits", editingVisitId), {
+      // 更新は、サーバーの返事を待たずにその場で反映して完了にする（端末の記憶にすぐ入り、一覧は編集内容だけが書き換わる。全体の取り直しはしない）。
+      // 送信に失敗したときだけ、あとから知らせる。他の端末の変更は、従来のリアルタイム監視と引っ張って更新で入る
+      const editedId = editingVisitId;
+      updateDoc(doc(db, "visits", editedId), {
         visitDate, items: filled[0].items,
         updatedAt: serverTimestamp(), updatedBy: currentUser.email
-      });
+      }).catch(() => toast("更新を保存できませんでした。通信を確かめて、もう一度更新してください"));
       const doneMsg = (later ? (isLaterVisit(prevV || {}) ? "更新しました（後日訪問リストのまま）" : "後日訪問リストに移しました")
         : isLaterVisit(prevV || {}) ? `${dateShortJa(visitDate)}の予定に入れました`
         : du && du !== (prevV?.demoUrl || "") ? "更新しました（デモLPのURLを登録しました）" : "更新しました");
