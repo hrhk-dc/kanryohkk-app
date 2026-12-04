@@ -165,7 +165,14 @@
         .filter((s) => town || s.distance <= radius)  // 町名まるごとは範囲（矩形）で絞っている
         .filter((s) => !s.website && !s.brand && !(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(s.name)))   // 絶対条件（二重の確認）：サイトのある店・チェーン店は、画面に出さない（名前でも見る）
         .sort((a, b) => a.distance - b.distance);
-      return { shops, hasMore: j.hasMore === true };
+      // Google マップのウェブサイト欄（地球儀マーク）が独自ドメインの店は外す（SNSのみ・なしは残す）。調べられなかった店は残す
+      let kept = shops;
+      try {
+        const sj = await api('/api/ml-site-check', { shops: shops.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || '', lat: s.lat, lng: s.lng, altNames: s.altNames || [] })) });
+        const r = sj.results || {};
+        kept = shops.filter((s) => !(r[String(s.id)] && r[String(s.id)].status === 'own'));
+      } catch (e) { /* 確認できなくても検索は止めない */ }
+      return { shops: kept, hasMore: j.hasMore === true };
     },
 
     // 住所・町名 → 座標（範囲も返す）。見つからなければ null
