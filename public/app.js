@@ -435,7 +435,7 @@ const ERROR_GUIDE = {
   "auth/user-not-found": ["このメールアドレスはまだ登録されていません。", "「新規登録」タブから登録してください。"],
   "auth/email-already-in-use": ["このメールアドレスはすでに登録されています。", "「ログイン」タブからログインしてください。以前Googleで登録した場合は「Googleでログイン」を使ってください。"],
   "auth/weak-password": ["パスワードが短すぎます。", "6文字以上のパスワードにしてください。"],
-  "auth/user-disabled": ["このアカウントは使えないように設定されています。", `管理者（${OWNER_EMAIL}）に連絡してください。`],
+  "auth/user-disabled": ["このアカウントは使えないように設定されています。", `管理者（${ADMIN_EMAIL}）に連絡してください。`],
   "auth/operation-not-allowed": ["このログイン方法はアプリ側で有効になっていません。", "管理者がFirebaseの「Authentication」の「ログイン方法」で有効にする必要があります。管理者に連絡してください。"],
   "auth/popup-closed-by-user": ["Googleログインの画面が途中で閉じられました。", "もう一度「Googleでログイン」を押し、アカウントを選ぶところまで進めてください。"],
   "auth/cancelled-popup-request": ["Googleログインが二重に押されたため中断されました。", "少し待ってから、1回だけ「Googleでログイン」を押してください。"],
