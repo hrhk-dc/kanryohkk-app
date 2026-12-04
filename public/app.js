@@ -578,7 +578,7 @@ getRedirectResult(auth).catch((err) => showError($("#authError"), err, "Google�
 $("#resetBtn").addEventListener("click", async () => {
   const email = $("#authEmail").value.trim();
   if (!email) { $("#authError").textContent = "先にメールアドレスを入力してください。"; return; }
-  try { await sendPasswordResetEmail(auth, email); toast("再設定メールを送りました"); }
+  try { await sendPasswordResetEmail(auth, email); toast("再設定メールを送りました。届かない時は迷惑メールも確認してください"); }
   catch (err) { showError($("#authError"), err, "パスワード再設定メールの送信"); }
 });
 
@@ -591,7 +591,7 @@ $("#resendVerify").addEventListener("click", async () => {
 
 let membersUnsub = null;
 let dataLoaded = false;
-function stopData() { unsubs.forEach((u) => u()); unsubs = []; dataLoaded = false; trashReports = []; trashVisits = []; }
+function stopData() { unsubs.forEach((u) => u()); unsubs = []; dataUnsubs.forEach((u) => u()); dataUnsubs = []; dataLoaded = false; trashReports = []; trashVisits = []; }
 
 onAuthStateChanged(auth, (user) => {
   currentUser = user;
@@ -703,14 +703,24 @@ function subscribe() {
   }
 
   subscribeMe();
+  watchData();
+  restoreDrafts();
+  loadDemoUrls();
+  setTimeout(resendDemos, 4000);   // 起動時に、未送信・取りこぼしの依頼を送り直す
+}
 
-  unsubs.push(onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc")), (snap) => {
+// 報告・訪問・利用申請の見張り。引っ張って更新の時に、張り直して（止まっていた見張りも含めて）サーバーから読み直せるよう、別にしてある
+let dataUnsubs = [];
+function watchData() {
+  dataUnsubs.forEach((u) => u()); dataUnsubs = [];
+  const add = (u) => dataUnsubs.push(u);
+  add(onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc")), (snap) => {
     setReports(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     renderLists();
     renderAllExtras();
   }, (err) => showBanner(err, "報告一覧の読み込み")));
 
-  unsubs.push(onSnapshot(query(collection(db, "visits"), orderBy("createdAt", "desc")), (snap) => {
+  add(onSnapshot(query(collection(db, "visits"), orderBy("createdAt", "desc")), (snap) => {
     setVisits(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     migrateLaterFromLocal();
     applyDemoUrls();
@@ -720,14 +730,11 @@ function subscribe() {
   }, (err) => showBanner(err, "訪問リストの読み込み")));
 
   if (isAdmin()) {
-    unsubs.push(onSnapshot(collection(db, "accessRequests"), (snap) => {
+    add(onSnapshot(collection(db, "accessRequests"), (snap) => {
       accessRequests = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       renderMembers();
     }, (err) => showBanner(err, "利用申請の読み込み")));
   }
-  restoreDrafts();
-  loadDemoUrls();
-  setTimeout(resendDemos, 4000);   // 起動時に、未送信・取りこぼしの依頼を送り直す
 }
 
 /* フォーマットの整え：
@@ -1978,6 +1985,9 @@ async function lookupRow(row, overwrite = false, phase = "both") {
   if (overwrite && phase !== "full") { lookupCache.delete("q:" + url); lookupCache.delete("f:" + url); }
   let quick = null;
   let n = 0;
+  // 待ち時間を短くするため、詳しい版（営業時間・電話・業種など）は、すぐ返す版を待たずに同時に始める
+  const fullP = phase === "both" ? mapsLookup(url) : null;
+  if (fullP) fullP.catch(() => {});   // あとで待つ。ここでは未処理のエラー扱いにしない
   if (phase !== "full") {
     setRowStatus(row, "店名・住所を調べています", "busy");
     try {
@@ -1997,7 +2007,7 @@ async function lookupRow(row, overwrite = false, phase = "both") {
   // まとめて貼ったときの後半（営業時間・電話など）も、調べている間は回る輪を出す
   if (phase === "full") setRowStatus(row, `${row.dataset.lookupName ? `${row.dataset.lookupName}を入れました。` : ""}営業時間・電話などを調べています`, "busy");
   try {
-    const info = await mapsLookup(url);
+    const info = await (fullP || mapsLookup(url));
     if (!info.ok) {
       if (quick?.ok) { setRowStatus(row, `${[quick.name, quick.area].filter(Boolean).join("・")}（営業時間・電話などは見つかりませんでした）`, "ok"); return quick; }
       setRowStatus(row, `読み取れませんでした：${info.error || "不明な理由"}（手入力してください）`, "ng");
@@ -2005,6 +2015,11 @@ async function lookupRow(row, overwrite = false, phase = "both") {
     }
     // 2段階目は、1段階目で入れた欄を上書きしない（空欄にだけ足す）
     n += applyLookup(row, info, overwrite && !quick?.ok);
+    // すぐ返す版が店名から「推定」で入れた業種は、詳しい版が店のデータ・チェーン名で確かに分かったときは差し替える（人が直していなければ）
+    const catEl = row.querySelector('[data-field-id="category"]');
+    if (catEl && catEl.dataset.guess && info.category && !info.categoryGuess && catEl.value !== info.category && [...(catEl.options || [])].some((o) => o.value === info.category)) {
+      catEl.value = info.category; setFieldGuess(row, "category", false, "category"); n++;
+    }
     // ただし住所は、1段階目が町名までで、2段階目で番地まで分かったときは差し替える（人が直していなければ）
     n += upgradeAddress(row, row.dataset.quickAddr || quick?.address || "", info);
     markHoursResult(row, info);
@@ -3794,7 +3809,7 @@ const visitNeedsRepair = (v) => {
   const sn = textOf(v, "shopName");
   const hasMaps = (v.items || []).some((i) => i.type === "maps" && i.value);
   if (!hasMaps) return false;
-  return /[\n〒]/.test(sn) || sn.length > 40 || !textOf(v, "prefecture") || !INDUSTRIES.includes(catOf(v));
+  return /[\n〒]/.test(sn) || sn.length > 40 || !textOf(v, "prefecture") || !INDUSTRIES.includes(classifyIndustry(catOf(v), sn));   // 以前の分類名（美容院・不動産など）は新しい分類に直して判断する
 };
 $("#repairVisits").addEventListener("click", async () => {
   if (!isAdmin()) return;
@@ -3966,6 +3981,9 @@ async function refreshAll() {
   pull.busy = true;
   pullShow(60, "更新中…", true);
   try {
+    // 画面を読み直した時と同じになるよう、(1) アプリ本体の新しい版の確認（あれば自動で切り替わる）、(2) サーバーから全データの取り直し、
+    // (3) 見張り（報告・訪問・利用申請・メンバー名簿）の張り直し、まで行う
+    try { navigator.serviceWorker?.getRegistration?.().then((reg) => reg?.update()).catch(() => {}); } catch { /* 非対応でも続ける */ }
     const [rs, vs] = await Promise.all([
       getDocsFromServer(query(collection(db, "reports"), orderBy("createdAt", "desc"))),
       getDocsFromServer(query(collection(db, "visits"), orderBy("createdAt", "desc"))),
@@ -3978,7 +3996,9 @@ async function refreshAll() {
     renderList();
     renderVisitList();
     renderAllExtras();
-    toast("最新の情報に更新しました");
+    watchData();                 // 止まっていた見張りがあっても、ここで張り直してサーバーから読み直す
+    watchMembers(currentUser);   // メンバー名簿も読み直す
+    toast(`最新の情報に更新しました（報告${reports.length}件・訪問${mlAllVisits.length}件）`);
   } catch (err) {
     showBanner(err, "最新の情報の読み込み");
   } finally {

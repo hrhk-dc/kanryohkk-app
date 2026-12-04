@@ -20,17 +20,21 @@ import { withInfoLines, findNamedPlace, infoOfPlace, nominatimNamedPlace, hoursO
 import { withAddrLines, nearestAddress, detailAddress, gsiReverseTown, hasNumber } from "../../lib/house-number.js";
 
 // 外のサービスを呼ぶときの時間の上限（ミリ秒）。超えたら、その手順はあきらめて次へ進む
-const NOMINATIM_MS = 4000;
-const OVERPASS_MS = 5000;
-const EXPAND_MS = 5000;
+const NOMINATIM_MS = 3000;
+const OVERPASS_MS = 4000;
+const EXPAND_MS = 4000;
 const QUICK_REV_MS = 2500;
-const GSI_MS = 3000;
-const SITE_MS = 4000; // お店のサイトを開いて営業時間を読むとき
+const GSI_MS = 2500;
+const SITE_MS = 2500; // お店のサイトを開いて営業時間を読むとき
+// 通常版全体の時間予算。これを使い切りそうなら、あとから足す手順（店名での再検索・サイトの読み取り・町名の補完）は省いて、いま分かっていることを返す
+const BUDGET_MS = 7000;
 const timedFetch = (ms) => (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
 
 async function handle(req) {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
   const hits = [];
+  const t0 = Date.now();
+  const budgetLeft = () => BUDGET_MS - (Date.now() - t0);
   try {
     const given = new URL(req.url).searchParams.get("url") || "";
     if (!isMapsUrl(given)) {
@@ -121,6 +125,8 @@ async function handle(req) {
     let shopTags = null;
     let nearEls = [];
     if (out.lat != null && out.lng != null) {
+      // 2)と3)は、たがいに待つ必要がないので同時に進める（逆引きと周りの店の検索）
+      const revStep = async () => {
       // 2) 座標 → 都道府県・市・区・町・番地（Nominatim）。近くの店の名前や表示名は使わない
       try {
         if (geocoded) await pause(1100);
@@ -128,7 +134,8 @@ async function handle(req) {
         rev = a.data;
         Object.assign(out, { prefecture: rev.prefecture, city: rev.city, ward: rev.ward, town: rev.town });
       } catch { notes.push("住所（県・市区）を取得できませんでした"); }
-
+      };
+      const shopStep = async () => {
       // 3) 周り（150m。目安の座標のときは400m）の店のデータから、店名が合う店を選ぶ。合う店が無ければ、別の店のデータは使わない
       //    （リンクに店名が無いときだけ、25m以内の店を使う。名前は推定として入れる）
       try {
@@ -157,18 +164,20 @@ async function handle(req) {
           notes.push("電話番号は、OpenStreetMap にこの店のデータがありませんでした（手で入れてください）");
         }
       } catch { notes.push("店のデータ（OpenStreetMap）を取得できませんでした。時間をおいてもう一度お試しください"); }
+      };
+      await Promise.all([revStep(), shopStep()]);
     } else {
       notes.push("リンクに場所（座標）がありませんでした");
     }
 
     // 3a) 店の一覧に無い種類の店でも、店名が合う場所に営業時間・サイトがあれば使う（地図データ。無料）
-    if (!out.hours && parts.name && out.lat != null) {
+    if (!out.hours && parts.name && out.lat != null) {   // ここから先の「あとから足す」手順は、時間予算が残っているときだけ
       const inf = infoOfPlace(findNamedPlace(nearEls, parts.name, out.lat, out.lng, geocoded ? 600 : 300));
       if (inf.hours) { out.hours = inf.hours; out.hoursSource = "OpenStreetMap"; }
       if (!out.website && inf.website) out.website = inf.website;
       if (!out.phone && inf.phone) out.phone = inf.phone;
       // まだ無ければ、店名を座標の近くに限って Nominatim で探す（1秒に1回までなので、前の問い合わせから間を空ける）
-      if (!out.hours) {
+      if (!out.hours && budgetLeft() > 3800) {
         try {
           const n = await cachedSearch({ cache, key: `https://cache.local/nominatim-name/v1?k=${out.lat.toFixed(4)},${out.lng.toFixed(4)}&q=${encodeURIComponent(parts.name)}`, run: async () => { await pause(1100); return nominatimNamedPlace(parts.name, out.lat, out.lng, timedFetch(NOMINATIM_MS)); } }, hits);
           if (n.data?.hours) { out.hours = n.data.hours; out.hoursSource = "OpenStreetMap"; }
@@ -179,7 +188,7 @@ async function handle(req) {
     }
 
     // 3b) 営業時間が無く、お店のサイトが分かっているときは、そのサイトを1回だけ開いて営業時間を読む（無料。4秒まで）
-    if (!out.hours && out.website) {
+    if (!out.hours && out.website && budgetLeft() > 3000) {
       try {
         const h = await cachedSearch({ cache, key: `https://cache.local/shop-hours/v1?u=${encodeURIComponent(out.website)}`, run: () => hoursFromWebsite(out.website, timedFetch(SITE_MS)) }, hits);
         if (h.data && h.data.hours) { out.hours = h.data.hours; out.hoursSource = h.data.source; }
@@ -203,7 +212,7 @@ async function handle(req) {
     if (!(parts.address || nm.addressText) && !hasNumber(out.address) && out.lat != null && rev) {
       const near = nearestAddress(nearEls, out.lat, out.lng);
       let gsiTown = "";
-      if (!rev.town) { try { gsiTown = await gsiReverseTown(out.lat, out.lng, timedFetch(GSI_MS)); } catch { /* 町名なし */ } }
+      if (!rev.town && budgetLeft() > 3200) { try { gsiTown = await gsiReverseTown(out.lat, out.lng, timedFetch(GSI_MS)); } catch { /* 町名なし */ } }
       const d = detailAddress({ rev, near, gsiTown });
       if (d) {
         out.address = d.address;
