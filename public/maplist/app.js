@@ -837,6 +837,16 @@
     }
   }
 
+  // 裏のサイト確認で「独自サイトあり」と分かった店を、候補から外す（検索は待たせず、分かった店から消える）
+  window.VLA_SITE_OWN = (ids) => {
+    const set = new Set(ids.map(String));
+    const n = state.pool.length;
+    state.pool = state.pool.filter((s) => !set.has(String(s.id)));
+    if (state.pool.length === n) return;
+    saveUiSoon();
+    if (root.querySelector('#pSummary')) renderProposal();
+  };
+
   // 「地図から探す」：描いた円（中心と半径）の中の店を、いつもと同じ検索（OSM/Overpass・無料。チェーンとサイトのある店は除外）で探して、提案リストに出す
   const DRAW_MAX_M = 10000;   // サーバーの検索は半径10kmまで
   const radiusLabel = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(/\.0$/, '')}km` : `${Math.round(m / 10) * 10}m`);
