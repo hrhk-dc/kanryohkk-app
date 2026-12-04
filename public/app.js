@@ -4497,6 +4497,27 @@ window.dcVisitBridge = {
     return visits.filter(isMlVisit).map(visitItem);
   },
 
+  // すでに登録されている店の手がかり（提案リストに出さないための照合用）。ゴミ箱以外の全部：
+  // 訪問予定・後で訪問・完了報告（訪問済み）・訪問NG。手で入れた訪問（マップリストを通っていないもの）も含む。
+  // 手がかり：店名・住所・座標（店情報／住所の印のピン／GoogleマップのURLの中の座標）・マップリストID
+  knownShops() {
+    const coordOf = (url) => {
+      const u = String(url || "");
+      let m = u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/);
+      return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+    };
+    return mlAllVisits.map((v) => {
+      const it = (id) => (v.items || []).find((i) => i.id === id);
+      let shop = null;
+      try { shop = it("ml_shop")?.value ? JSON.parse(it("ml_shop").value) : null; } catch (e) { shop = null; }
+      const pin = it("address")?.pin;
+      let pos = shop && Number.isFinite(shop.lat) && Number.isFinite(shop.lng) ? { lat: shop.lat, lng: shop.lng } : null;
+      if (!pos && pin && Number.isFinite(pin.lat) && Number.isFinite(pin.lng)) pos = { lat: pin.lat, lng: pin.lng };
+      if (!pos) pos = coordOf(it("mapsUrl")?.value);
+      return { id: v.id, placeId: it("ml_placeId")?.value || "", name: it("shopName")?.value || (shop && shop.name) || "", address: it("address")?.value || (shop && shop.address) || "", lat: pos ? pos.lat : null, lng: pos ? pos.lng : null };
+    });
+  },
+
   // 後で訪問の一覧（visits のうち ml_later の印が付いたもの）
   laterList() {
     return laterVisits().map(visitItem);

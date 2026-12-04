@@ -91,6 +91,36 @@
   // 名前がチェーン（lib/chain-list.js と同じ一覧。public/maplist/chain-list.js が読み込まれている）
   const isChainName = (name) => !!(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(name));
   const keepable = (s) => !s.website && !s.brand && !isChainName(s.name);
+
+  // ---------- すでに登録されている店は、提案リストに出さない ----------
+  // 訪問予定・後で訪問・完了報告（訪問済み）・訪問NG のどこかにある店。店名だけに頼らず、マップリストID・座標・住所の市区町村を組み合わせて同じ店か見る
+  const nameKey = (n) => String(n || '').normalize('NFKC').toLowerCase().replace(/[\s・･·\-‐−―ー()（）「」『』\[\]【】,，、.。'’"”“]/g, '').replace(/(本店|支店)$/, '');
+  const similarName = (a, b) => {
+    const x = nameKey(a), y = nameKey(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    const [sh, lo] = x.length <= y.length ? [x, y] : [y, x];
+    return sh.length >= 3 && lo.includes(sh);
+  };
+  const cityOfAddr = (a) => { const t = String(a || '').normalize('NFKC'); const m = t.match(/[都道府県]\s*([^\d\s]+?[市区町村])/) || t.match(/^\s*([^\d\s]+?[市区町村])/); return m ? m[1] : ''; };
+  function sameStore(k, s) {
+    if (k.placeId && String(k.placeId) === String(s.id)) return true;
+    if (String(k.id) === String(s.id)) return true;
+    const kp = Number.isFinite(k.lat) && Number.isFinite(k.lng), sp = Number.isFinite(s.lat) && Number.isFinite(s.lng);
+    const sim = similarName(k.name, s.name);
+    if (kp && sp) {
+      const d = distM(k, s);
+      if (d <= 25) return true;                 // ほぼ同じ場所
+      return d <= 150 && sim;                    // 近くて店名が同じ
+    }
+    if (!sim) return false;                      // 座標が分からない：店名が同じで、市区町村が食い違わなければ同じ店とみなす
+    const c1 = cityOfAddr(k.address), c2 = cityOfAddr(s.address);
+    return !(c1 && c2 && c1 !== c2);
+  }
+  const knownList = () => { try { return (window.dcVisitBridge && window.dcVisitBridge.knownShops) ? window.dcVisitBridge.knownShops() : []; } catch (e) { return []; } };
+  // 訪問NGリスト（店ID・店名）にある店か
+  const inBlocks = (s) => (state.blocks || []).some((b) => String(b.id) === String(s.id) || (b.name && nameKey(b.name) && nameKey(b.name) === nameKey(s.name)));
+  const isRegistered = (s, known) => inBlocks(s) || (known || knownList()).some((k) => sameStore(k, s));
   // 保存する候補・検索の鍵の版。除外や営業時間の決まりを変えたら上げる（古い版の保存は使わない）
   const POOL_VER = 'v8';
   function itemHas(s, k) {
@@ -332,6 +362,7 @@
         await new Promise((r) => setTimeout(r, 1100));   // OpenStreetMap は1秒に1回まで
       }
     } finally { addrBusy = false; }
+    if ([...state.visit, ...state.later].map((it) => it.shop).concat(state.pool).some((s) => !has(s.address) && hasPos(s) && !addrTried.has(s.id))) setTimeout(fillAddresses, 300);   // 残りがあれば続ける（「取得しています…」のまま止めない）
     fillDetails();
   }
 
@@ -619,6 +650,7 @@
     if (state.pIndustries.size) list = list.filter((s) => state.pIndustries.has(s.industry));
     else if (state.category !== 'all') list = list.filter((s) => s.group === state.category);   // 飲食店・飲食店以外（取得済みの結果から）
     if (state.openOnly) list = list.filter((s) => isOpenOn(s, state.date));
+    { const known = knownList(); list = list.filter((s) => !isRegistered(s, known)); }   // 登録済みの店（訪問予定・後で訪問・完了報告・訪問NG）は出さない。訪問予定に入れた店も、ここで提案から消える
     // サイトが無いと確認できた店を先に、確認できなかった店（未確認）は後ろに
     const unv = list.filter((s) => s.siteUnverified);
     if (unv.length) list = list.filter((s) => !s.siteUnverified);
@@ -934,10 +966,26 @@
     if (renderTimer) return;
     renderTimer = setTimeout(() => { renderTimer = null; saveUiSoon(); if (root.querySelector('#pSummary')) renderProposal(); fillAddresses(); }, 200);
   };
+  // 検索した場所の市区町村（例：東京都板橋区）。確認（Googleの店検索）で、同じ名前の別の店と取り違えないために付ける。取れなければ空（待たない）
+  const areaCache = new Map();
+  async function searchArea(c) {
+    if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lng)) return '';
+    const k = c.lat.toFixed(3) + ',' + c.lng.toFixed(3);
+    if (areaCache.has(k)) return areaCache.get(k);
+    let a = '';
+    try {
+      const t = await Promise.race([D.addressOf(c), new Promise((r) => setTimeout(() => r(null), 3000))]);
+      const m = String(t || '').match(/^(.{2,3}[都道府県])(.+?[市区町村])/);
+      a = m ? m[1] + m[2] : '';
+    } catch (e) { a = ''; }
+    if (a) areaCache.set(k, a);
+    return a;
+  }
   async function beginVerify(raw, center) {
     const sid = state.searchId;
     const blocked = new Set(state.blocks.map((b) => b.id));
-    const fresh = raw.filter((s) => keepable(s) && !blocked.has(s.id) && !state.vSeen.has(s.id));
+    const known = knownList();
+    const fresh = raw.filter((s) => keepable(s) && !blocked.has(s.id) && !state.vSeen.has(s.id) && !isRegistered(s, known));
     fresh.forEach((s) => state.vSeen.add(s.id));
     if (!fresh.length) return;
     state.verify = { done: (state.verify && state.verify.done) || 0, total: ((state.verify && state.verify.total) || 0) + fresh.length };
@@ -946,7 +994,7 @@
       onShop: (shop, verified) => {
         if (sid !== state.searchId) return;
         const s2 = withScores({ ...shop, siteUnverified: !verified });
-        if (!keepable(s2) || blocked.has(s2.id)) return;
+        if (!keepable(s2) || blocked.has(s2.id) || isRegistered(s2)) return;
         const i = state.pool.findIndex((x) => x.id === s2.id);
         if (i >= 0) state.pool[i] = s2; else state.pool.push(s2);
         renderSoon();
@@ -965,6 +1013,7 @@
       onSettled: () => { if (sid === state.searchId) { state.verify = null; renderSoon(); } },
     };
     state.verify = { done: 0, total: fresh.length };
+    hooks.area = await searchArea(center);
     try { await D.verifyShops(fresh, center, hooks); } catch (e) { fresh.forEach((s) => hooks.onShop(s, false)); state.verify = null; }   // 確認の失敗で検索は止めない
   }
 

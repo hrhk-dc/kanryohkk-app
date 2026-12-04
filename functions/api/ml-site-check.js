@@ -57,7 +57,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   // ① 画面から
-  const lim = hitLimit(`site:${clientIp(request)}`, 30, 60_000);
+  const lim = hitLimit(`site:${clientIp(request)}`, 60, 60_000);
   if (!lim.ok) return tooMany(lim.retryAfter);
   const shops = (Array.isArray(body?.shops) ? body.shops : []).slice(0, MAX_SHOPS)
     .filter((s) => s && typeof s.id === "string" && typeof s.name === "string" && Number.isFinite(s.lat) && Number.isFinite(s.lng));

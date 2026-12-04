@@ -153,9 +153,11 @@
   // 確認は GitHub Actions が Google マップの店ページを読んで行い、結果は KV に残る。ここは結果を受け取るだけ。
   //  ・確認済みでサイトが無い店 → onShop(店, true)（住所・ピン・業種・営業時間は確認結果で置き換えた店）
   //  ・サイトがある店 → 出さない（onOwn）
-  //  ・確認できなかった店 → 待ちすぎない（WAIT_S 秒）。過ぎたら onShop(店, false) で「未確認」として後ろに出す。そのあと結果が来たら更新する
-  const WAIT_S = 40, LATE_S = 360, POLL_MS = 3000;
-  const siteShops = (list) => list.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || '', lat: s.lat, lng: s.lng }));
+  //  ・確認がまだの店 → 待ちすぎない（WAIT_S 秒）。過ぎたら onShop(店, false) で「未確認」として後ろに出す（検索がいつまでも空にならない）。そのあと結果が来たら更新する
+  const WAIT_S = 8, LATE_S = 360;
+  const pollMs = (t0) => (Date.now() - t0 < 40000 ? 3000 : 10000);
+  // Google の地図検索は、店名だけだと場所が決まらず何も返らない。住所が無い店は、検索した場所の市区町村（area）を付けて調べる
+  const siteShops = (list, area) => list.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || area || '', lat: s.lat, lng: s.lng }));
   const groupOfItem = (item) => { const g = GROUPS.find((x) => x.items.includes(item)); return g ? g.name : ''; };
   function mergeVerified(shop, p, center) {
     const m = { ...shop };
@@ -197,14 +199,14 @@
       hooks.onSettled && hooks.onSettled();
     };
     let first;
-    try { first = await Promise.race([api('/api/ml-site-check', { shops: siteShops(list) }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]); } catch (e) { giveUp(); return; }
+    try { first = await Promise.race([api('/api/ml-site-check', { shops: siteShops(list, hooks.area) }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]); } catch (e) { giveUp(); return; }
     settle(first.results || {});
     if (!pending.length) { hooks.onSettled && hooks.onSettled(); return; }
     const loop = async () => {
       while (pending.length && Date.now() - t0 < LATE_S * 1000) {
-        await new Promise((r) => setTimeout(r, POLL_MS));
+        await new Promise((r) => setTimeout(r, pollMs(t0)));
         if (hooks.cancelled && hooks.cancelled()) return;
-        try { const j = await api('/api/ml-site-check', { shops: siteShops(pending), poll: true }); settle(j.results || {}); } catch (e) { /* 次の見回りでもう一度 */ }
+        try { const j = await api('/api/ml-site-check', { shops: siteShops(pending, hooks.area), poll: true }); settle(j.results || {}); } catch (e) { /* 次の見回りでもう一度 */ }
         if (!gaveUp && Date.now() - t0 >= WAIT_S * 1000 && pending.length) giveUp();
       }
     };
@@ -233,8 +235,8 @@
     },
 
     // 店ごとの確認結果（住所・営業時間・業種）を引く。{ results: { id: { s, p } }, pending: [id] }。未確認の店は裏で調べが始まる（poll=true は読むだけ）
-    async siteLookup(shops, poll = false) {
-      return api('/api/ml-site-check', { shops: shops.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || '', lat: s.lat, lng: s.lng })), poll });
+    async siteLookup(shops, poll = false, area = '') {
+      return api('/api/ml-site-check', { shops: shops.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || area || '', lat: s.lat, lng: s.lng })), poll });
     },
 
     // 座標 → 住所（都道府県＋市区町村＋町名。取れるなら町丁目まで）。無料の仕組み（OpenStreetMap／国土地理院）。取れなければ null
