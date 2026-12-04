@@ -729,6 +729,7 @@ function watchData() {
     setReports(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     renderLists();
     renderAllExtras();
+    window.dispatchEvent(new Event("dc-visits-changed")); // 報告だけ残った店も提案から外すため、マップリストの画面も読み直す
   }, (err) => showBanner(err, "報告一覧の読み込み")));
 
   add(onSnapshot(query(collection(db, "visits"), orderBy("createdAt", "desc")), (snap) => {
@@ -4506,7 +4507,12 @@ window.dcVisitBridge = {
       let m = u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/);
       return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
     };
-    return mlAllVisits.map((v) => {
+    // 訪問が消えて（ゴミ箱・7日後の完全削除）報告だけ残っている店も、完了報告済みとして含める
+    const orphans = (reports || []).filter((r) => !visitOfReport(r)).map((r) => {
+      const addr = itemVal(r.items, "address") || itemVal(r.items, "storeAddress") || "";
+      return { id: "r:" + r.id, placeId: "", name: itemVal(r.items, "caseName") || itemVal(r.items, "visitTo") || "", address: addr, lat: null, lng: null };
+    }).filter((k) => k.name);
+    return orphans.concat(mlAllVisits.map((v) => {
       const it = (id) => (v.items || []).find((i) => i.id === id);
       let shop = null;
       try { shop = it("ml_shop")?.value ? JSON.parse(it("ml_shop").value) : null; } catch (e) { shop = null; }
@@ -4515,7 +4521,7 @@ window.dcVisitBridge = {
       if (!pos && pin && Number.isFinite(pin.lat) && Number.isFinite(pin.lng)) pos = { lat: pin.lat, lng: pin.lng };
       if (!pos) pos = coordOf(it("mapsUrl")?.value);
       return { id: v.id, placeId: it("ml_placeId")?.value || "", name: it("shopName")?.value || (shop && shop.name) || "", address: it("address")?.value || (shop && shop.address) || "", lat: pos ? pos.lat : null, lng: pos ? pos.lng : null };
-    });
+    }));
   },
 
   // 後で訪問の一覧（visits のうち ml_later の印が付いたもの）
