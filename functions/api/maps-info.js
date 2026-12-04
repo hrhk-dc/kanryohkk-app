@@ -15,6 +15,7 @@ import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
 import { osmLevel, levelRank, sameMuni } from "../../lib/jp-geocode.js";
 import { geocodeJpAddress as gsiGeocode } from "../../public/jp-geocode.js";
+import { lookupGooglePlace } from "../../lib/google-place.js";
 import { hoursFromWebsite } from "../../lib/shop-hours.js";
 import { withInfoLines, findNamedPlace, infoOfPlace, nominatimNamedPlace, hoursOfTags } from "../../lib/hours-finder.js";
 import { withAddrLines, nearestAddress, detailAddress, gsiReverseTown, hasNumber } from "../../lib/house-number.js";
@@ -25,6 +26,7 @@ const OVERPASS_MS = 4000;
 const EXPAND_MS = 4000;
 const QUICK_REV_MS = 2500;
 const GSI_MS = 2500;
+const GOOGLE_MS = 4000;
 const SITE_MS = 2500; // お店のサイトを開いて営業時間を読むとき
 // 通常版全体の時間予算。これを使い切りそうなら、あとから足す手順（店名での再検索・サイトの読み取り・町名の補完）は省いて、いま分かっていることを返す
 const BUDGET_MS = 7000;
@@ -66,6 +68,25 @@ async function handle(req) {
       return new Response(JSON.stringify({ ok: found, quick: true, ...q, finalUrl: link, notes: [], error: found ? "" : "このリンクから店舗の情報を読み取れませんでした" }), { status: 200, headers });
     }
     const notes = [];
+    // 0) リンクの展開先（Googleマップの店ページ）に書かれた店の情報を読む（店名・住所・座標・カテゴリ・営業時間。Google の API は使わない）。
+    //    店のID（ftid）が同じ場所だけを使う。読めたら、座標の逆引きや周りの店のデータ（OpenStreetMap）は使わず、この結果で返す
+    //    （建物名を店名にしたり、建物名から地域を取り違えたりしない）。読めない時だけ、下の従来の読み取りに進む
+    const gp = await lookupGooglePlace(link, timedFetch(GOOGLE_MS)).catch(() => null);
+    if (gp && gp.place) {
+      const pl = gp.place, where = splitAddress(pl.address);
+      const ind = pl.industry;
+      const out0 = {
+        name: pl.name, lat: pl.lat, lng: pl.lng, ...where, town: "", area: [where.prefecture, where.city, where.ward].filter(Boolean).join(""),
+        address: pl.address, nameGuess: false, nameSource: "Googleマップの店ページから" + (pl.alt ? `（${pl.alt}）` : ""),
+        addressGuess: false, addressSource: "Googleマップの店ページから",
+        category: ind ? ind.category : "その他", categoryDetail: ind ? ind.detail : "", categoryGuess: !ind || ind.category === "その他", categoryRaw: pl.categories.join(" "),
+        categorySource: ind ? `Googleマップのカテゴリ：${ind.detail}` : "Googleマップにカテゴリがありませんでした",
+        phone: pl.phone, hours: pl.hoursText, hoursSource: pl.hoursText ? "Googleマップの店ページから" : "", website: "", insta: ""
+      };
+      const nts = [];
+      if (!pl.hoursText) nts.push("営業時間は見つかりませんでした（分かれば手で入れてください）");
+      return new Response(JSON.stringify({ ok: true, ...out0, finalUrl: link, notes: nts, source: "google", error: "" }), { status: 200, headers });
+    }
     const cache = typeof caches !== "undefined" ? caches.default : null;
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     // リンクの店名は、住所が混ざっていることがある（検索の形「店名 住所」・「店名, 住所」）。店名と住所に分けて使う
