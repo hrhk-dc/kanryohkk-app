@@ -2310,3 +2310,13 @@ button.home-bar-cell:active { transform: scale(.97); }
 .mk-del-cell { text-align: center; padding: 2px !important; }
 .mk-del { width: 28px; height: 28px; padding: 0; border-radius: 999px; border: 1px solid #c9ccd4; background: transparent; color: #555; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .mk-del:disabled { opacity: .3; cursor: default; }
+
+/* 「元に戻す」つきのメッセージ */
+.toast.with-undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; }
+.toast-undo { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 999px; padding: 4px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+/* 後日訪問のまとめて予定に入れる */
+.later-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
+.later-bulk label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.later-check { width: 20px; height: 20px; margin-right: 8px; vertical-align: middle; accent-color: #22d3ee; }
+.row-actions .date-pick .ic { width: 14px; height: 14px; }
