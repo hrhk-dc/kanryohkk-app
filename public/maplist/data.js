@@ -149,29 +149,72 @@
     return snap.docs.map((d) => blockOf({ ...d.data(), id: blockIdOf(d) }));
   }
 
-  // サイト確認の裏の見回り：確認が済んだ店から、画面の候補を外す（window.VLA_SITE_OWN が受け取る）
+  // ---------- 1件ずつ確認してから出す（ウェブサイトの有無・正しい住所・業種・営業時間） ----------
+  // 確認は GitHub Actions が Google マップの店ページを読んで行い、結果は KV に残る。ここは結果を受け取るだけ。
+  //  ・確認済みでサイトが無い店 → onShop(店, true)（住所・ピン・業種・営業時間は確認結果で置き換えた店）
+  //  ・サイトがある店 → 出さない（onOwn）
+  //  ・確認できなかった店 → 待ちすぎない（WAIT_S 秒）。過ぎたら onShop(店, false) で「未確認」として後ろに出す。そのあと結果が来たら更新する
+  const WAIT_S = 40, LATE_S = 360, POLL_MS = 3000;
   const siteShops = (list) => list.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || '', lat: s.lat, lng: s.lng }));
-  function pollSites(list) {
-    let left = list.slice();
-    const waits = [25, 25, 40, 60, 90, 120];   // 秒（合計およそ6分）
-    const step = async () => {
-      if (!left.length || !waits.length) return;
-      await new Promise((r) => setTimeout(r, waits.shift() * 1000));
-      try {
-        const sj = await api('/api/ml-site-check', { shops: siteShops(left), poll: true });
-        const r = sj.results || {};
-        const own = left.filter((s) => r[String(s.id)] === 'own').map((s) => s.id);
-        left = left.filter((s) => !r[String(s.id)]);
-        if (own.length && window.VLA_SITE_OWN) window.VLA_SITE_OWN(own);
-      } catch (e) { /* 次の見回りでもう一度 */ }
-      step();
+  const groupOfItem = (item) => { const g = GROUPS.find((x) => x.items.includes(item)); return g ? g.name : ''; };
+  function mergeVerified(shop, p, center) {
+    const m = { ...shop };
+    if (p) {
+      if (p.a) m.address = p.a;                                         // 確認で分かった正しい住所（番地まで）
+      if (Number.isFinite(p.la) && Number.isFinite(p.ln)) { m.lat = p.la; m.lng = p.ln; m.distance = haversine(center, m); }   // ピンも確認した位置で
+      if (p.h) { m.hours = p.h; m.hasHours = true; }                    // 営業時間
+      if (p.c && p.c !== 'その他') {                                      // 業種（8分類）を確認結果に合わせる。小分類が別の大分類なら、Googleのカテゴリ名にする
+        if (groupOfItem(m.industry) !== p.c) { m.industry = p.d || p.c; }
+        m.group = p.c === '飲食店' ? 'food' : 'other';
+      }
+    }
+    return m;
+  }
+  // list を確認する。最初の問い合わせ（確認済みの店の分）が済んだら返る。残りは裏で見回り、hooks に知らせる
+  async function verifyShops(list, center, hooks) {
+    const total = list.length;
+    let done = 0;
+    const byId = new Map(list.map((s) => [String(s.id), s]));
+    let pending = list.slice();
+    const t0 = Date.now();
+    let gaveUp = false;
+    const settle = (res) => {
+      for (const s of pending.slice()) {
+        const r = res[String(s.id)];
+        if (!r) continue;
+        pending = pending.filter((x) => x !== s);
+        if (!gaveUp) done++;
+        if (r.s === 'own') hooks.onOwn && hooks.onOwn(s.id);
+        else hooks.onShop(mergeVerified(s, r.p, center), true);
+      }
+      hooks.onProgress && hooks.onProgress(done, total);
     };
-    step();
+    const giveUp = () => {
+      gaveUp = true;
+      for (const s of pending) hooks.onShop(s, false);    // 未確認として出す（後ろに並ぶ）
+      done = total;
+      hooks.onProgress && hooks.onProgress(done, total);
+      hooks.onSettled && hooks.onSettled();
+    };
+    let first;
+    try { first = await Promise.race([api('/api/ml-site-check', { shops: siteShops(list) }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]); } catch (e) { giveUp(); return; }
+    settle(first.results || {});
+    if (!pending.length) { hooks.onSettled && hooks.onSettled(); return; }
+    const loop = async () => {
+      while (pending.length && Date.now() - t0 < LATE_S * 1000) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        if (hooks.cancelled && hooks.cancelled()) return;
+        try { const j = await api('/api/ml-site-check', { shops: siteShops(pending), poll: true }); settle(j.results || {}); } catch (e) { /* 次の見回りでもう一度 */ }
+        if (!gaveUp && Date.now() - t0 >= WAIT_S * 1000 && pending.length) giveUp();
+      }
+    };
+    loop();
   }
 
   // ---------- 公開する関数 ----------
   window.VLA_DATA = {
     GROUPS,
+    verifyShops,
     isSample: false, // 本番のデータ（OpenStreetMap）
 
     // 店舗の候補を返す（近い順）。店の情報は name・lat/lng・address・industry・hours・phone/website/insta（ある場合だけ）
@@ -185,16 +228,7 @@
         .filter((s) => town || s.distance <= radius)  // 町名まるごとは範囲（矩形）で絞っている
         .filter((s) => !s.website && !s.brand && !(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(s.name)))   // 絶対条件（二重の確認）：サイトのある店・チェーン店は、画面に出さない（名前でも見る）
         .sort((a, b) => a.distance - b.distance);
-      // Google マップのウェブサイト欄（地球儀マーク）が独自ドメインの店は外す（SNSのみ・なしは残す）。
-      // 確認済みの店はここで即外す。未確認の店は先に出し、裏で GitHub Actions が調べ、分かった店から外す（検索は待たせない）
-      let kept = shops;
-      try {
-        const sj = await api('/api/ml-site-check', { shops: siteShops(shops) });
-        const r = sj.results || {};
-        kept = shops.filter((s) => r[String(s.id)] !== 'own');
-        const pend = shops.filter((s) => (sj.pending || []).includes(String(s.id)));
-        if (pend.length) pollSites(pend);
-      } catch (e) { /* 確認できなくても検索は止めない */ }
+      const kept = shops;
       return { shops: kept, hasMore: j.hasMore === true };
     },
 

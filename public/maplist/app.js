@@ -233,6 +233,7 @@
     pIndustries: new Set(),  // 提案画面の業種絞り込み（空＝全業種）
     pIndOpen: false,         // 業種の一覧を開いているか（最初は閉じる）
     openOnly: true,
+    searchId: 0, vSeen: new Set(), verify: null,
     expanded: new Set(),
     visit: [],                   // [{id, shop, visitDate}]。完了報告アプリの訪問リスト（visits）と同じもの（syncVisits で読む）
     later: [],                   // 後で訪問：完了報告の visits（ml_later の印）。syncVisits で読む
@@ -556,9 +557,12 @@
     if (state.pIndustries.size) list = list.filter((s) => state.pIndustries.has(s.industry));
     else if (state.category !== 'all') list = list.filter((s) => s.group === state.category);   // 飲食店・飲食店以外（取得済みの結果から）
     if (state.openOnly) list = list.filter((s) => isOpenOn(s, state.date));
+    // サイトが無いと確認できた店を先に、確認できなかった店（未確認）は後ろに
+    const unv = list.filter((s) => s.siteUnverified);
+    if (unv.length) list = list.filter((s) => !s.siteUnverified);
     // ルート順は、絞り込みのあとの店で、毎回作り直す（業種や営業中の変更にも合う）
     if (state.pSort === 'route') list = routeList(list);
-    return list; // 件数の指定はなし。候補（1ページ目の20件・追加ぶんも含む）すべてから作る
+    return unv.length ? list.concat(unv) : list; // 件数の指定はなし。候補（1ページ目の20件・追加ぶんも含む）すべてから作る
   }
   // 距離の表示：ルート順のときは、前の店からの区間距離（出発点からの最初の店は、その距離）
   const legText = (s) => (state.pSort === 'route' ? (s.leg == null ? '—' : fmtDist(s.leg)) : fmtDist(s.distance));
@@ -574,7 +578,7 @@
       $('#pList').innerHTML = `<div class="empty"><p>まだ提案がありません。</p><button class="btn primary" data-act="go-search">条件を決める</button></div>`;
       return;
     }
-    $('#pSummary').textContent = `${sn.area}／半径 ${sn.radius}／候補 ${state.pool.length}件／訪問日 ${fmtDate(state.date)}／${filterLabel()}`;
+    $('#pSummary').textContent = `${sn.area}／半径 ${sn.radius}／候補 ${state.pool.length}件／訪問日 ${fmtDate(state.date)}／${filterLabel()}${state.verify ? `／サイトの有無などを確認中 ${state.verify.done}/${state.verify.total}件` : ''}`;
     // 一覧／地図の切り替えは、画面の下のドックに出す
     $('#pView').innerHTML = [['list', '一覧'], ['map', '地図で見る']].map(([k, l]) =>
       `<button class="${state.pView === k ? 'on' : ''}" data-act="p-view" data-v="${k}">${l}</button>`).join('');
@@ -597,6 +601,7 @@
     dropInline();   // 一覧に戻すときは、地図を外す
     $('#pList').innerHTML = (list.length
       ? list.map((s, i) => proposalCard(s, i + 1)).join('')
+      : state.verify ? `<div class="empty"><p>店を1件ずつ確認しています（${state.verify.done}/${state.verify.total}件）。</p><p class="hint">確認が済んだ店から、ここに増えていきます。</p></div>`
       : `<div class="empty"><p>条件に合う店がありませんでした。</p><p class="hint">半径を広げるか、条件を変えてもう一度お試しください。</p></div>`) + moreHTML();
   }
 
@@ -615,6 +620,7 @@
       <h3 class="shop-name">${esc(s.name)}</h3>
       ${s.reasons.length ? `<ul class="reasons">${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       <p class="meta">${ic('pin')}<span>${esc(addrText(s))}</span></p>
+      ${s.siteUnverified ? '<p class="meta hours-unknown">サイトの有無は未確認</p>' : ''}
       <div class="meta-row">
         <span class="dist">${state.pSort === 'route' ? '前から ' : ''}${legText(s)}</span>
         ${!hasHoursData(s) ? `<span class="vtime">${has(s.hoursRaw) ? esc(s.hoursRaw) : HOURS_UNCONFIRMED}</span>` : open ? `<span class="vtime">${esc((s.hours || {})[weekKey(state.date)])}</span>` : '<span class="vtime closed">選択日は定休日</span>'}
@@ -834,13 +840,14 @@
       // 最初は1ページ目（20件）だけ。次のページは「追加で20件を見る」で取る
       const args = { center, radius: radiusM, town, viewport: town ? viewport : null, category: 'all' };
       const { shops: raw, hasMore } = await D.searchShops({ ...args, page: 1 });
-      const blocked = new Set(state.blocks.map((b) => b.id));
-      state.pool = raw.filter((s) => keepable(s) && !blocked.has(s.id)).map(withScores);
+      state.searchId++; state.vSeen = new Set(); state.verify = null;
+      state.pool = [];
       state.searchArgs = args;
       state.nextPage = 2;
       state.hasMore = hasMore && 1 < MAX_PAGES;
       state.poolKey = key;
       state.poolDay = todayJst();
+      await beginVerify(raw, center);      // 確認済みの店から順に state.pool へ足していく（残りは裏で）
       state.snap = {
         area: a.mode === 'address' ? a.address.trim() : '現在地',
         radius: RADIUS.find((r) => r[0] === state.radius)[1],
@@ -857,15 +864,47 @@
     }
   }
 
-  // 裏のサイト確認で「独自サイトあり」と分かった店を、候補から外す（検索は待たせず、分かった店から消える）
-  window.VLA_SITE_OWN = (ids) => {
-    const set = new Set(ids.map(String));
-    const n = state.pool.length;
-    state.pool = state.pool.filter((s) => !set.has(String(s.id)));
-    if (state.pool.length === n) return;
-    saveUiSoon();
-    if (root.querySelector('#pSummary')) renderProposal();
+  // ---------- 1件ずつ確認してから出す ----------
+  // 検索で取れた店（OpenStreetMap）を、ウェブサイトの有無・正しい住所・業種・営業時間まで確認してから、通った店から順に提案リストへ足す。
+  // サイトのある店は出さない。確認できなかった店は、待ちすぎずに「サイトの有無は未確認」として後ろに出す。1件の失敗で検索全体は止めない。
+  let renderTimer = null;
+  const renderSoon = () => {
+    if (renderTimer) return;
+    renderTimer = setTimeout(() => { renderTimer = null; saveUiSoon(); if (root.querySelector('#pSummary')) renderProposal(); }, 200);
   };
+  async function beginVerify(raw, center) {
+    const sid = state.searchId;
+    const blocked = new Set(state.blocks.map((b) => b.id));
+    const fresh = raw.filter((s) => keepable(s) && !blocked.has(s.id) && !state.vSeen.has(s.id));
+    fresh.forEach((s) => state.vSeen.add(s.id));
+    if (!fresh.length) return;
+    state.verify = { done: (state.verify && state.verify.done) || 0, total: ((state.verify && state.verify.total) || 0) + fresh.length };
+    const hooks = {
+      cancelled: () => sid !== state.searchId,
+      onShop: (shop, verified) => {
+        if (sid !== state.searchId) return;
+        const s2 = withScores({ ...shop, siteUnverified: !verified });
+        if (!keepable(s2) || blocked.has(s2.id)) return;
+        const i = state.pool.findIndex((x) => x.id === s2.id);
+        if (i >= 0) state.pool[i] = s2; else state.pool.push(s2);
+        renderSoon();
+      },
+      onOwn: (id) => {                                              // 独自サイトあり：出さない（あとで分かった場合は取り除く）
+        if (sid !== state.searchId) return;
+        const n = state.pool.length;
+        state.pool = state.pool.filter((x) => x.id !== id);
+        if (state.pool.length !== n) renderSoon();
+      },
+      onProgress: (done, total) => {
+        if (sid !== state.searchId) return;
+        state.verify = done >= total ? null : { done, total: state.verify ? state.verify.total : total };   // 全部決まったら、確認中の表示を消す
+        renderSoon();
+      },
+      onSettled: () => { if (sid === state.searchId) { state.verify = null; renderSoon(); } },
+    };
+    state.verify = { done: 0, total: fresh.length };
+    try { await D.verifyShops(fresh, center, hooks); } catch (e) { fresh.forEach((s) => hooks.onShop(s, false)); state.verify = null; }   // 確認の失敗で検索は止めない
+  }
 
   // 「地図から探す」：描いた円（中心と半径）の中の店を、いつもと同じ検索（OSM/Overpass・無料。チェーンとサイトのある店は除外）で探して、提案リストに出す
   const DRAW_MAX_M = 10000;   // サーバーの検索は半径10kmまで
@@ -882,11 +921,12 @@
       const center = { lat: c.lat, lng: c.lng };
       const args = { center, radius: radiusM, town: false, viewport: null, category: 'all' };
       const { shops: raw, hasMore } = await D.searchShops({ ...args, page: 1 });
-      const blocked = new Set(state.blocks.map((b) => b.id));
-      state.pool = raw.filter((s) => keepable(s) && !blocked.has(s.id)).map(withScores);
+      state.searchId++; state.vSeen = new Set(); state.verify = null;
+      state.pool = [];
       state.searchArgs = args;
       state.nextPage = 2;
       state.hasMore = hasMore && 1 < MAX_PAGES;
+      await beginVerify(raw, center);
       state.poolKey = JSON.stringify({ ver: POOL_VER, circle: [+center.lat.toFixed(5), +center.lng.toFixed(5), radiusM], category: 'all', date: state.date });
       state.poolDay = todayJst();
       state.snap = { area: '地図で描いた円', radius: radiusLabel(radiusM) };
@@ -912,15 +952,13 @@
     if (btn) { btn.disabled = true; btn.textContent = '取りに行っています…'; }
     try {
       const { shops, hasMore } = await D.searchShops({ ...state.searchArgs, page });
-      const blocked = new Set(state.blocks.map((b) => b.id));
       const have = new Set(state.pool.map((s) => s.id));
-      const add = shops.filter((s) => keepable(s) && !blocked.has(s.id) && !have.has(s.id)).map(withScores);
-      state.pool = state.pool.concat(add);
+      const add = shops.filter((s) => keepable(s) && !have.has(s.id) && !state.vSeen.has(s.id));
       state.nextPage = page + 1;
       state.hasMore = hasMore && page < MAX_PAGES;
       renderProposal();
-      saveUiSoon();
-      toast(add.length ? `${add.length}件増えました` : '新しい候補はありませんでした');
+      toast(add.length ? `${add.length}件を確認しながら足します` : '新しい候補はありませんでした');
+      await beginVerify(add, state.searchArgs.center);
     } catch (e) {
       renderProposal();
       toast((e && e.message) || '追加で取れませんでした。もう一度お試しください');
