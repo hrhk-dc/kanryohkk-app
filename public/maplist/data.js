@@ -232,6 +232,11 @@
       return { shops: kept, hasMore: j.hasMore === true };
     },
 
+    // 店ごとの確認結果（住所・営業時間・業種）を引く。{ results: { id: { s, p } }, pending: [id] }。未確認の店は裏で調べが始まる（poll=true は読むだけ）
+    async siteLookup(shops, poll = false) {
+      return api('/api/ml-site-check', { shops: shops.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || '', lat: s.lat, lng: s.lng })), poll });
+    },
+
     // 座標 → 住所（都道府県＋市区町村＋町名。取れるなら町丁目まで）。無料の仕組み（OpenStreetMap／国土地理院）。取れなければ null
     async addressOf({ lat, lng }) {
       try {
@@ -313,6 +318,7 @@
       setLater: (id, on) => window.dcVisitBridge.setLater(id, on),
       setDate: (id, visitDate) => window.dcVisitBridge.setDate(id, visitDate),
       setAddress: (id, address) => window.dcVisitBridge.setAddress(id, address),
+      setDetails: (id, d) => window.dcVisitBridge.setDetails(id, d),
       remove: (id) => window.dcVisitBridge.remove(id),
     },
     onVisitsChange: (cb) => window.addEventListener('dc-visits-changed', cb),

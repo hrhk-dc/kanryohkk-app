@@ -332,6 +332,43 @@
         await new Promise((r) => setTimeout(r, 1100));   // OpenStreetMap は1秒に1回まで
       }
     } finally { addrBusy = false; }
+    fillDetails();
+  }
+
+  // 訪問予定・後で訪問の店で、住所が番地まで無い／営業時間が無い店を、確認結果（Googleマップの店ページ。検索時の確認と同じ仕組み）で補う。
+  // 空欄は埋める。入っている住所・営業時間は、番地まで無い住所を詳しい住所に置き換えるときだけ変える。確認できなかった店は、この端末で1週間は聞き直さない
+  const hasHouseNo = (a) => /(\d+\s*[-−]\s*\d+|\d+\s*番地?|丁目\s*\d+)/.test(String(a || '').normalize('NFKC'));
+  const needsDetail = (s) => hasPos(s) && (!has(s.address) || !hasHouseNo(s.address) || !hasHoursData(s));
+  const DETAIL_KEY = 'vla:detail-tried';
+  const triedDetail = () => { try { const o = JSON.parse(localStorage.getItem(DETAIL_KEY) || '{}'); const lim = Date.now() - 7 * 86400000; return Object.fromEntries(Object.entries(o).filter(([, t]) => t > lim)); } catch (e) { return {}; } };
+  const markDetail = (id) => { try { const o = triedDetail(); o[id] = Date.now(); localStorage.setItem(DETAIL_KEY, JSON.stringify(o)); } catch (e) { /* 覚えられなくても動く */ } };
+  let detailBusy = false;
+  async function fillDetails() {
+    if (detailBusy) return;
+    const tried = triedDetail();
+    const list = [...state.visit, ...state.later].map((it) => it.shop).filter((s) => needsDetail(s) && !tried[s.id]).slice(0, 8);
+    if (!list.length) return;
+    detailBusy = true;
+    try {
+      let left = list.slice();
+      const apply = async (res) => {
+        for (const s of left.slice()) {
+          const r = res[String(s.id)];
+          if (!r) continue;
+          left = left.filter((x) => x !== s);
+          markDetail(s.id);
+          if (r.s === 'none' && r.p) { try { await D.visits.setDetails(s.id, r.p); } catch (e) { /* 次に開いた時にもう一度 */ } }
+        }
+      };
+      let j = await D.siteLookup(left, false);
+      await apply(j.results || {});
+      for (let i = 0; i < 12 && left.length; i++) {    // 裏の確認を待つ（最大およそ3分）
+        await new Promise((r) => setTimeout(r, 15000));
+        j = await D.siteLookup(left, true);
+        await apply(j.results || {});
+      }
+      left.forEach((s) => markDetail(s.id));            // 確認できなかった店は、1週間は聞き直さない
+    } catch (e) { /* 次に開いた時にもう一度 */ } finally { detailBusy = false; }
   }
   const HOURS_UNCONFIRMED = '営業時間は未確認（Googleマップで確認）';
   const fmtDist = (m) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`);

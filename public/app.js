@@ -4543,6 +4543,30 @@ window.dcVisitBridge = {
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
   },
 
+  // 確認で分かった詳しい情報（住所・営業時間）を入れる。空欄は埋める。入っている住所は、番地まで無いときだけ詳しい住所に置き換える（番地まである住所は変えない）。
+  // 入っている営業時間（手で入れたもの）は変えない
+  async setDetails(id, d) {
+    const v = bridgeDoc(id);
+    if (!v || !d) return;
+    const hasNo = (a) => /(\d+\s*[-−]\s*\d+|\d+\s*番地?|丁目\s*\d+)/.test(String(a || "").normalize("NFKC"));
+    const it = (k) => (v.items || []).find((i) => i.id === k);
+    const curAddr = String(it("address")?.value || "").trim();
+    const curHours = String(it("hours")?.value || "").trim();
+    const hoursEmpty = !curHours || /^(月|火|水|木|金|土|日)[^：:]*[：:]\s*(時間不明)?\s*$/m.test(curHours) && !/\d{1,2}:\d{2}/.test(curHours);
+    const newAddr = d.a && (!curAddr || (!hasNo(curAddr) && hasNo(d.a))) ? d.a : "";
+    const newHours = d.h && hoursEmpty && Object.values(d.h).some((x) => x) ? d.h : null;
+    if (!newAddr && !newHours) return;
+    const setItem = (items, k, label, type, value) => (items.some((i) => i.id === k) ? items.map((i) => (i.id === k ? { ...i, value } : i)) : [...items, { id: k, label, type, value }]);
+    let items = (v.items || []).slice();
+    if (newAddr) items = setItem(items, "address", "住所", "text", newAddr);
+    if (newHours) items = setItem(items, "hours", "営業時間", "textarea", hoursText(newHours));
+    items = items.map((i) => {
+      if (i.id !== "ml_shop") return i;
+      try { const s = JSON.parse(i.value); if (newAddr) s.address = newAddr; if (newHours) { s.hours = newHours; s.hasHours = true; } return { ...i, value: JSON.stringify(s) }; } catch (e) { return i; }
+    });
+    await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+  },
+
   // 訪問リストから外す（ゴミ箱に7日間残り、その間は元に戻せる）
   async remove(id) {
     const v = bridgeDoc(id);
