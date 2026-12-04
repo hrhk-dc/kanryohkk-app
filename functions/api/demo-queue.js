@@ -90,7 +90,7 @@ export async function onRequestPost({ request, env }) {
   try {
     if (!env.DEMO_URLS) return json(503, { ok: false, error: "保存場所（KV：DEMO_URLS）が紐付けられていません" });
     const idToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-    if (!idToken || !(await checkMember(idToken))) return json(401, { ok: false, error: "ログインしたメンバーだけが依頼できます" });
+    if (!idToken || !(await checkMember(idToken, env))) return json(401, { ok: false, error: "ログインしたメンバーだけが依頼できます" });
     let body;
     try { body = await request.json(); } catch { return json(400, { ok: false, error: "JSONの形式が正しくありません" }); }
     if (body.resend === true) return json(200, { ok: true, ...(await sweepQueue(env)) });

@@ -27,14 +27,14 @@ export function sameText(a, b) {
 }
 
 // ログイン中のメンバーかどうかを、本人のIDトークンで確かめる
-export async function checkMember(idToken) {
+export async function checkMember(idToken, env = {}) {
   const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken })
   });
   const u = (await r.json())?.users?.[0];
   if (!u?.email || !u.emailVerified) return false;
   const email = u.email.toLowerCase();
-  if (email === OWNER) return true;
+  if (email === String(env.OWNER_EMAIL || OWNER).toLowerCase()) return true; // 環境変数 OWNER_EMAIL があればそちらを優先
   const m = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/settings/members`, {
     headers: { Authorization: `Bearer ${idToken}` }
   });
@@ -53,7 +53,7 @@ export async function onRequestGet({ request, env }) {
   try {
     if (!env.DEMO_URLS) return json(503, { ok: false, error: "保存場所（KV：DEMO_URLS）が紐付けられていません" });
     const idToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-    if (!idToken || !(await checkMember(idToken))) return json(401, { ok: false, error: "ログインしたメンバーだけが見られます" });
+    if (!idToken || !(await checkMember(idToken, env))) return json(401, { ok: false, error: "ログインしたメンバーだけが見られます" });
     if (listMemo.items && Date.now() - listMemo.at < LIST_TTL_MS) return json(200, { ok: true, items: listMemo.items });
     const items = {};
     let cursor;

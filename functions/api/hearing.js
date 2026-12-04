@@ -62,7 +62,7 @@ export async function onRequestPost({ request, env }) {
 async function memberOnly(request, env) {
   if (!env.DEMO_URLS) return json(503, { ok: false, error: "保存場所（KV：DEMO_URLS）が紐付けられていません" });
   const idToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!idToken || !(await checkMember(idToken))) return json(401, { ok: false, error: "ログインしたメンバーだけが見られます" });
+  if (!idToken || !(await checkMember(idToken, env))) return json(401, { ok: false, error: "ログインしたメンバーだけが見られます" });
   return null;
 }
 
