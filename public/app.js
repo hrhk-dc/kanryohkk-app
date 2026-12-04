@@ -2152,6 +2152,22 @@ $("#bulkPaste").addEventListener("click", async () => {
   addEventListener("resize", req);
   document.addEventListener("click", () => setTimeout(req, 50)); // タブの切り替えなど
 })();
+// 共有の受け取り（Web Share Target）：Googleマップなどの「共有」からこのアプリを選ぶと、/?url=…&text=… で開く。
+// ログインとデータの読み込みが終わったら、訪問リストを開いて、共有されたリンクを通常の貼り付けと同じ読み取りにかける
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (!(q.has("url") || q.has("text") || q.has("title"))) return;
+  const links = splitLinks([q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join("\n"));
+  try { history.replaceState(null, "", location.pathname); } catch { /* なし */ } // 再読み込みで二重に取り込まないよう、アドレスから共有の中身を消す
+  let tries = 0;
+  const go = () => {
+    if (!currentUser || !dataLoaded) { if (++tries < 240) setTimeout(go, 500); return; }
+    showTab("visits");
+    if (!links.length) { toast("共有された内容にGoogleマップのリンクが見つかりませんでした"); return; }
+    addLinksAsRows(links);
+  };
+  go();
+})();
 // 貼り付けた瞬間に自動で読み取る（ボタンを押さなくてもOK）
 $("#bulkLinks").addEventListener("paste", () => setTimeout(() => {
   if (splitLinks($("#bulkLinks").value).length) runBulkAdd();
