@@ -2172,7 +2172,8 @@ async function submitVisitForm() {
 
   // まだ読み取っていないマップURLがあれば、保存前に読み取って空欄を埋める
   const rowEls = [...document.querySelectorAll("#visitRows .row-card")];
-  const pending = rowEls.filter((row) => {
+  // 編集の更新では、マップの読み取りをやり直さない（編集した項目だけを保存する）。読み取り直しは「読み取り直す」ボタンを押した時だけ
+  const pending = editingVisitId ? [] : rowEls.filter((row) => {
     const st = row.querySelector(".lookup-status");
     return !st && [...row.querySelectorAll("[data-field-id]")].some((el) => formats.visit.find((f) => f.id === el.dataset.fieldId)?.type === "maps" && MAPS_REGEX.test(el.value.trim()));
   });
