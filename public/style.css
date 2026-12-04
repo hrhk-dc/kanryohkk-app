@@ -2383,3 +2383,11 @@ body:has(.tabs.hide) .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom
 #visitForm { animation-fill-mode: backwards; } /* 終わった後に transform を残さない（残ると、中の固定バーが画面ではなくフォームを基準にしてしまう） */
 .visit-bar.bar-off { transform: translateY(170%); opacity: 0; pointer-events: none; }
 .visit-bar { transition: bottom .55s cubic-bezier(.22, .8, .3, 1), transform .5s cubic-bezier(.22, .8, .3, 1), opacity .4s ease; }
+
+/* 時間指定（何時から・何時まで）：左右に横並び（スマホ幅でも幅を半々にして、ボタンが潰れないようにする）。新規・編集フォーム共通 */
+.row-spec { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-items: start; }
+.row-spec > .hint { grid-column: 1 / -1; margin: 0; }
+.row-spec .field-wrap { min-width: 0; margin: 0; }
+.row-spec .field-wrap > label { display: block; font-size: 13px; line-height: 1.35; }
+.row-spec .time-field { display: block; }
+.row-spec .time-btn { width: 100%; max-width: none; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
