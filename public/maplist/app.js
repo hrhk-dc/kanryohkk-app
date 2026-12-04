@@ -1354,6 +1354,14 @@
     // 「地図で見る」はルート順、「一覧で見る」はおすすめ順が初めの並び（並べ替えのボタンで変えられる）
     'p-view': (el) => { state.pView = el.dataset.v; state.pSort = state.pView === 'map' ? 'route' : 'rec'; saveUiSoon(); renderProposal(); },
     'map-full': () => openFullMap(),
+    // 「地図から探す」：全画面の地図で円を描く（描画は draw-map.js。円の中心・半径は window.MLDrawMap.circle と 'ml:circle' で渡す）
+    'map-draw': async () => {
+      if (!window.MLDrawMap) {
+        await new Promise((res) => { const s = document.createElement('script'); s.src = '/maplist/draw-map.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); });
+      }
+      if (window.MLDrawMap) window.MLDrawMap.open({ center: state.area.lat != null ? { lat: state.area.lat, lng: state.area.lng } : null });
+      else toast('地図を読み込めませんでした');
+    },
     'map-pick': (el) => selectShop(el.dataset.id, true),
     'more-results': () => loadMore(),
     'block-list': openBlockList,
