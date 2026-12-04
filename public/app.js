@@ -2916,7 +2916,8 @@ $("#tab-admin").addEventListener("click", async (e) => {
 });
 
 /* ---------- 訪問と報告をつなげる ---------- */
-const visitOfReport = (r) => { const k = norm(caseNoOfReport(r)); return k ? visits.find((x) => norm(x.caseNo) === k) : null; };
+// 後日訪問に動かした案件の報告も、店舗名・住所・担当者がたどれるように、後日訪問も含む一覧（mlAllVisits）から探す
+const visitOfReport = (r) => { const k = norm(caseNoOfReport(r)); return k ? (visits.find((x) => norm(x.caseNo) === k) || mlAllVisits.find((x) => norm(x.caseNo) === k)) : null; };
 /* 報告一覧の「案件名」は店舗名 */
 const reportTitle = (r) => { const v = visitOfReport(r); return (v && shopOf(v)) || itemVal(r.items, "caseName") || itemVal(r.items, "visitTo") || "（店舗名なし）"; };
 const caseNoOfReport = (r) => (r.items || []).find((i) => i.type === "caseNo" && i.value)?.value || "";
@@ -3037,11 +3038,16 @@ function schedVisits() {
 }
 const schedWho = (pF) => (pF === "__me" ? "自分の" : pF === "" ? "全員の" : pF === NO_PERSON ? "担当者なしの" : `${pF}さんの`);
 /* 報告漏れ：自分の訪問で、訪問日が今日まで（直近14日）・未報告のもの */
+// 今日の訪問は、時刻が決まっていてその時刻を過ぎたものだけ（朝から「報告漏れ」と出さない）。日付が変われば全部対象
+const pastVisitTime = (v) => { const tm = timeOf(v); return tm !== "99:99" && tm <= `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`; };
 function missingVisits() {
   const t = today(), from = ymd(new Date(Date.now() - 14 * 864e5));
-  return visits.filter((v) => isMine(v) && v.visitDate && v.visitDate <= t && v.visitDate >= from && !visitStatus(v).done)
+  return visits.filter((v) => isMine(v) && v.visitDate && v.visitDate >= from && !visitStatus(v).done && (v.visitDate < t || (v.visitDate === t && pastVisitTime(v))))
     .sort((a, b) => (a.visitDate || "").localeCompare(b.visitDate || ""));
 }
+// 14日より前の未報告（窓の外で見えなくなる分）の件数
+const olderMissingCount = () => { const from = ymd(new Date(Date.now() - 14 * 864e5)); return visits.filter((v) => isMine(v) && v.visitDate && v.visitDate < from && !visitStatus(v).done).length; };
+const missingNote = () => { const n = olderMissingCount(); return n ? `<p class="hint">このほか、14日より前の未報告が${n}件あります（予定の「日付を選ぶ」と「状態：未報告」で探せます）</p>` : ""; };
 
 /* ---------- 地図で見る（予定のお店を番号つきのピンで地図に。並び替え・ルート組み） ---------- */
 const mapsUrlOf = (v) => (v.items || []).find((i) => i.type === "maps" && i.value)?.value || "";
@@ -3116,29 +3122,32 @@ function renderHome() {
   $("#homeDate").textContent = fmtDateJa(t);
   const won = (r) => itemVal(r.items, "result") === "成約";
   const month = t.slice(0, 7);
-  const mV = visits.filter((v) => (v.visitDate || "").startsWith(month));   // 予定日が今月の訪問（成約率の「訪問が0件なら—」の判定用。従来どおり）
-  const mVDone = mV.filter((v) => visitStatus(v).done);                      // そのうち完了報告があるもの（今日の「訪問完了数」と同じ判定）
-  const mR = reports.filter((r) => (statsDay(r) || "").startsWith(month));
+  // タイルは全員分。「今月」「今日」の基準は訪問日。数えるのは案件単位（同じ案件の報告は最新の1件）
+  const mV = visits.filter((v) => (v.visitDate || "").startsWith(month));   // 訪問日が今月の訪問
+  const mVDone = mV.filter((v) => visitStatus(v).done);                      // そのうち完了報告があるもの
+  const mR = latestPerCase(reports.filter((r) => (statsDay(r) || "").startsWith(month)));
   const mW = mR.filter(won).length;
   $("#hmVisits").textContent = mVDone.length;
   $("#hmWon").textContent = mW;
   $("#hmRate").textContent = rateTxt(mW, mR.length, mV.length);
-  $("#hmRevisit").textContent = reports.filter((r) => ["検討中", "不在"].includes(itemVal(r.items, "result"))).length;
+  // 再訪問予定：案件ごとの最新の報告が「検討中」「不在」のままの案件数（後で成約・断りになった案件は数えない）
+  $("#hmRevisit").textContent = latestPerCase(reports).filter((r) => ["検討中", "不在"].includes(itemVal(r.items, "result"))).length;
   const todays = visits.filter((v) => v.visitDate === t);
-  const tR = reports.filter((r) => statsDay(r) === t);
+  const tR = latestPerCase(reports.filter((r) => statsDay(r) === t));
   const tW = tR.filter(won).length;
   homeTodayCache = todays;
   $("#htPlan").textContent = todays.length;
   $("#htDone").textContent = todays.filter((v) => visitStatus(v).done).length;
   $("#htWon").textContent = tW;
   $("#htRate").textContent = rateTxt(tW, tR.length, todays.length);
+  { const c = $("#htCaret"); if (c) c.innerHTML = ic($("#htShopList")?.classList.contains("hidden") ? "down" : "up"); }
   const btn = $("#htVisitsBtn");
   if (btn && !btn.dataset.bound) {
     btn.dataset.bound = "1";
     btn.addEventListener("click", () => {
       const list = $("#htShopList");
       const open = list.classList.toggle("hidden") === false;
-      $("#htCaret").textContent = open ? "▴" : "▾";
+      $("#htCaret").innerHTML = ic(open ? "up" : "down");
       if (open) fillHomeShops(homeTodayCache);
     });
   }
@@ -3146,8 +3155,8 @@ function renderHome() {
   if (list && !list.classList.contains("hidden")) fillHomeShops(todays);
   const missing = missingVisits();
   $("#homeMissing").innerHTML = missing.length
-    ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("")
-    : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>`;
+    ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("") + missingNote()
+    : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>` + missingNote();
 }
 
 function renderToday() {
@@ -3172,8 +3181,8 @@ function renderToday() {
   // 報告漏れ：自分の訪問で、訪問日が今日まで（直近14日）・未報告のもの
   const missing = missingVisits();
   $("#todayMissing").innerHTML = missing.length
-    ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("")
-    : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>`;
+    ? `<p class="hint">直近2週間で、まだ完了報告をしていない訪問が ${missing.length}件あります</p>` + missing.map((v) => visitMiniHtml(v, { showDate: true })).join("") + missingNote()
+    : `<p class="empty">${ic("checkCircle", "ok")}<br>報告漏れはありません</p>` + missingNote();
   refreshVisitMap();
 }
 /* ---------- 同じ店舗の重複チェック ---------- */
@@ -3190,7 +3199,7 @@ function findDupVisits(url, name = "", city = "") {
     if (editingVisitId && v.id === editingVisitId) return false;
     const vu = (v.items || []).find((i) => i.type === "maps")?.value;
     const vn = textOf(v, "shopName").replace(/\s/g, "");
-    return (key && vu && normMapsUrl(vu) === key) || (nm && vn === nm && (!city || placeOf(v).includes(city)));
+    return (key && vu && normMapsUrl(vu) === key) || (nm && vn === nm && !!city && placeOf(v).includes(city)); // 店名だけの一致は、市区が分かっている時だけ（チェーン店の別店舗を誤って警告しない）
   }).sort((a, b) => caseNum(b) - caseNum(a));
 }
 function dupVisitsOfRow(row) {
@@ -3370,7 +3379,18 @@ $("#exportVisits").addEventListener("click", () => {
 
 /* ---------- 集計（管理者のみ） ---------- */
 const monthOf = (s) => (s || "").slice(0, 7);
-const statsDay = (r) => (r.createdAt?.toDate ? ymd(r.createdAt.toDate()) : today());
+// 集計の日付は「訪問日」を正にする（訪問日が分からない報告だけ、報告した日）。ホーム・集計・報告一覧の絞り込みで同じ基準
+const statsDay = (r) => reportDay(r) || today();
+// 成約率などの数え方は「案件」単位：同じ案件に報告が何件あっても、最新の1件だけを数える（検討中→成約で50%にならない）
+function latestPerCase(list) {
+  const m = new Map();
+  for (const r of list) {
+    const k = norm(caseNoOfReport(r)) || `id:${r.id}`;
+    const cur = m.get(k);
+    if (!cur || tsNum(r.createdAt) >= tsNum(cur.createdAt)) m.set(k, r);
+  }
+  return [...m.values()];
+}
 const addDays = (d, n) => { const x = new Date(`${d}T00:00:00`); x.setDate(x.getDate() + n); return ymd(x); };
 const weekStart = (d) => { const x = new Date(`${d}T00:00:00`); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); }; // 月曜はじまり
 const lastOfMonth = (m) => { const [y, mo] = m.split("-").map(Number); return ymd(new Date(y, mo, 0)); };
@@ -3490,7 +3510,7 @@ function renderDaily() {
   const end = dailyEnd || t, start = addDays(end, -6);
   const days = Array.from({ length: 7 }, (_, i) => addDays(end, -i)); // 新しい日が上
   const dvs = visits.filter((v) => v.visitDate && v.visitDate >= start && v.visitDate <= end);
-  const drs = reports.filter((r) => { const d = statsDay(r); return d >= start && d <= end; });
+  const drs = latestPerCase(reports.filter((r) => { const d = statsDay(r); return d >= start && d <= end; }));
   const range = { from: start, to: end, text: `${slashDate(start)} 〜 ${slashDate(end)}` };
   const { results, cnt } = dailyNumbers(start, end, dvs, drs);
 
@@ -3537,7 +3557,7 @@ function renderStats() {
   $("#statsRangeText").textContent = range.text;
   const inP = (d) => !!d && d >= range.from && d <= range.to;
   const vs = visits.filter((v) => inP(v.visitDate));
-  const rs = reports.filter((r) => inP(statsDay(r)));
+  const rs = latestPerCase(reports.filter((r) => inP(statsDay(r))));
   const won = (r) => itemVal(r.items, "result") === "成約";
   const group = (keyV, keyR) => {
     const m = {};
