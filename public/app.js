@@ -17,7 +17,7 @@ const MAPS_REGEX = /^https?:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(www\.)?go
 
 const TYPE_LABELS = {
   text: "テキスト", textarea: "長文", select: "選択式", url: "URL", maps: "GoogleマップURL",
-  date: "日付", datetime: "日時", time: "時刻（30分刻み）", number: "数値", tel: "電話番号",
+  date: "日付", datetime: "日時", time: "時刻（10分刻み）", number: "数値", tel: "電話番号",
   caseNo: "案件番号（訪問リストから自動入力）",
   photo: "写真（撮影・アルバムから）"
 };
@@ -281,6 +281,28 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
 }
+// アプリ内の確認ダイアログ（ブラウザ標準の confirm の代わり。PWAで出ない・見た目が違う問題を避ける）。true＝OK
+function askConfirm(message, { okText = "OK", cancelText = "やめる", danger = false } = {}) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement("div");
+    wrap.className = "dc-dialog";
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.innerHTML = `<div class="dc-dialog-box"><p class="dc-dialog-msg"></p><div class="dc-dialog-btns"><button type="button" class="btn ghost" data-no></button><button type="button" class="btn ${danger ? "danger" : "primary"}" data-yes></button></div></div>`;
+    wrap.querySelector(".dc-dialog-msg").textContent = message;
+    wrap.querySelector("[data-no]").textContent = cancelText;
+    wrap.querySelector("[data-yes]").textContent = okText;
+    const done = (v) => { document.removeEventListener("keydown", onKey, true); wrap.remove(); resolve(v); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(false); } };
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) done(false); });
+    wrap.querySelector("[data-no]").addEventListener("click", () => done(false));
+    wrap.querySelector("[data-yes]").addEventListener("click", () => done(true));
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(wrap);
+    wrap.querySelector("[data-no]").focus();
+  });
+}
+window.dcConfirm = askConfirm;
 // 「元に戻す」つきのメッセージ（変更の取り消し）。7秒のあいだ押せる
 function toastUndo(msg, undo) {
   const t = $("#toast");
@@ -1628,7 +1650,7 @@ $("#reportList").addEventListener("click", async (e) => {
   if (!r || !canModify(r)) return;
   if (btn.dataset.edit) startEdit(r);
   if (btn.dataset.del) {
-    if (!confirm(`「${reportTitle(r)}」を削除しますか？（ゴミ箱に7日間残り、その間は元に戻せます）`)) return;
+    if (!(await askConfirm(`「${reportTitle(r)}」を削除しますか？（ゴミ箱に7日間残り、その間は元に戻せます）`, { danger: true, okText: "削除" }))) return;
     try { await moveToTrash("reports", r); toast("ゴミ箱に移しました（7日間は元に戻せます）"); }
     catch (err) { showBanner(err, "削除"); }
   }
@@ -2107,7 +2129,7 @@ $("#visitForm").addEventListener("submit", async (e) => {
 
   if (!editingVisitId) {
     const dupRows = filled.filter((r) => dupVisitsOfRow(rowEls[r.idx]).length);
-    if (dupRows.length && !confirm(`以前に訪問リストに登録した店舗が${dupRows.length}件あります（カードの黄色い表示を確認してください）。\nこのまま保存しますか？`)) {
+    if (dupRows.length && !(await askConfirm(`以前に訪問リストに登録した店舗が${dupRows.length}件あります（カードの黄色い表示を確認してください）。\nこのまま保存しますか？`, { okText: "保存する" }))) {
       rowEls[dupRows[0].idx]?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
@@ -2522,7 +2544,7 @@ function beginVisitEdit(v) {
 }
 // 訪問先の削除：確認を出してからゴミ箱へ（7日間は元に戻せる）。訪問リストと予定の両方から使う
 async function deleteVisitAsk(v) {
-  if (!confirm("この訪問先を削除しますか？（ゴミ箱に7日間残り、その間は元に戻せます）")) return;
+  if (!(await askConfirm("この訪問先を削除しますか？（ゴミ箱に7日間残り、その間は元に戻せます）", { danger: true, okText: "削除" }))) return;
   try { await moveToTrash("visits", v); toast("ゴミ箱に移しました（7日間は元に戻せます）"); }
   catch (err) { showBanner(err, "削除"); }
 }
@@ -2756,7 +2778,7 @@ $("#trashList")?.addEventListener("click", async (e) => {
   const all = e.target.closest("#trashRestoreAll");
   if (all) {
     const targets = trashItems().filter(({ x }) => canModify(x));
-    if (!confirm(`${targets.length}件をすべて元に戻しますか？`)) return;
+    if (!(await askConfirm(`${targets.length}件をすべて元に戻しますか？`, { okText: "元に戻す" }))) return;
     all.disabled = true;
     let ok = 0, ng = 0;
     for (const { col, x } of targets) { try { await restoreFromTrash(col, x); ok++; } catch (err) { ng++; } }
@@ -2775,7 +2797,7 @@ $("#trashList")?.addEventListener("click", async (e) => {
       await restoreFromTrash(col, x);
       toast(col === "reports" ? "完了報告を元に戻しました" : "訪問先を元に戻しました");
     } else {
-      if (!confirm("完全に削除しますか？（元に戻せなくなります）")) { btn.disabled = false; return; }
+      if (!(await askConfirm("完全に削除しますか？（元に戻せなくなります）", { danger: true, okText: "完全に削除" }))) { btn.disabled = false; return; }
       await deleteDoc(doc(db, col, x.id));
       if (col === "reports") deletePhotos(photoIdsOf(x.items));
       toast("完全に削除しました");
@@ -2817,7 +2839,7 @@ function renderHearings() {
 $("#hearingList")?.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-hdel]");
   if (!b) return;
-  if (!confirm("このヒアリング回答を削除しますか？（元に戻せません）")) return;
+  if (!(await askConfirm("このヒアリング回答を削除しますか？（元に戻せません）", { danger: true, okText: "削除" }))) return;
   b.disabled = true;
   try {
     const t = await currentUser.getIdToken();
@@ -2881,7 +2903,7 @@ $("#fieldEditor").addEventListener("change", (e) => {
   renderFieldEditor();
 });
 
-$("#fieldEditor").addEventListener("click", (e) => {
+$("#fieldEditor").addEventListener("click", async (e) => {
   const btn = e.target.closest("button");
   if (!btn) return;
   const i = +btn.closest(".field-row").dataset.index;
@@ -2892,7 +2914,7 @@ $("#fieldEditor").addEventListener("click", (e) => {
   }
   if (btn.dataset.remove !== undefined) {
     if (fields[i].locked) return;
-    if (!confirm(`項目「${fields[i].label}」を削除しますか？（過去に入力済みの内容は残ります）`)) return;
+    if (!(await askConfirm(`項目「${fields[i].label}」を削除しますか？（過去に入力済みの内容は残ります）`, { danger: true, okText: "削除" }))) return;
     fields.splice(i, 1);
   }
   renderFieldEditor();
@@ -3017,7 +3039,7 @@ $("#tab-admin").addEventListener("click", async (e) => {
     }
     if (b.dataset.unmember) {
       const em = b.dataset.unmember;
-      if (!confirm(`${em} の利用を止めますか？（これまでの報告は残ります）`)) return;
+      if (!(await askConfirm(`${em} の利用を止めますか？（これまでの報告は残ります）`, { danger: true, okText: "利用を止める" }))) return;
       await updateMembers((m) => { m.emails = m.emails.filter((x) => x !== em); m.admins = m.admins.filter((x) => x !== em); });
       toast(`${em} の利用を止めました`);
     }
@@ -3733,7 +3755,7 @@ $("#repairVisits").addEventListener("click", async () => {
   const targets = visits.filter(visitNeedsRepair);
   const out = $("#repairResult");
   if (!targets.length) { out.textContent = "読み取り直しが必要な訪問先はありません。"; return; }
-  if (!confirm(`${targets.length}件の訪問先を、Googleマップから読み取り直します。店舗名・県・市・区・業種・営業時間が上書きされます。よろしいですか？`)) return;
+  if (!(await askConfirm(`${targets.length}件の訪問先を、Googleマップから読み取り直します。店舗名・県・市・区・業種・営業時間が上書きされます。よろしいですか？`, { okText: "読み取り直す" }))) return;
   const btn = $("#repairVisits");
   btn.disabled = true;
   let ok = 0, ng = 0;
