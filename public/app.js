@@ -100,6 +100,7 @@ const ICON_PATHS = {
   wallet: '<rect x="3.5" y="6" width="17" height="13" rx="3"/><path d="M3.5 10h17M15.5 14.5h1.5"/>',
   timer: '<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.2 1.6M10 2.8h4"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 01-13 5.1M4.5 12a7.5 7.5 0 0113-5.1"/><path d="M17.5 3.5v3.6h-3.6M6.5 20.5v-3.6h3.6"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   tag: '<path d="M3.5 12.2V5a1.5 1.5 0 011.5-1.5h7.2l8.3 8.3a1.5 1.5 0 010 2.1l-7.1 7.1a1.5 1.5 0 01-2.1 0z"/><circle cx="8" cy="8" r="1.3"/>',
@@ -659,6 +660,7 @@ function applyAccess() {
   $("#menuAdminGroup").classList.toggle("hidden", !isAdmin());
   $("#menuAdminSep").classList.toggle("hidden", !isAdmin());
   $("#menuTrash").classList.toggle("hidden", !ok);
+  $("#menuNg")?.classList.toggle("hidden", !ok);
   $("#menuHearings")?.classList.toggle("hidden", !ok);
   if (!ok && !$("#tab-trash").classList.contains("hidden")) showTab("today");
   if (!isAdmin() && (!$("#tab-admin").classList.contains("hidden") || !$("#tab-stats").classList.contains("hidden"))) showTab("today");
@@ -678,9 +680,9 @@ function setReports(all) {
 }
 function setVisits(all) {
   mlAllVisits = all.filter((v) => !isTrashed(v));
-  visits = mlAllVisits.filter((v) => !isLaterVisit(v)); // 後で訪問（ml_later）は完了報告の画面に出さない
+  visits = mlAllVisits.filter((v) => !isLaterVisit(v) && !isNgVisit(v)); // 後で訪問（ml_later）・訪問NG（ml_ng）は完了報告の画面（予定・訪問リスト・集計）に出さない
   trashVisits = all.filter(isTrashed);
-  renderTrash(); purgeExpiredTrash();
+  renderTrash(); purgeExpiredTrash(); renderNg();
 }
 // データが更新された時は、いま見えているタブの一覧だけを描き直す（見えていないタブは、開いた時に描く＝showTab）
 function renderLists() {
@@ -851,7 +853,7 @@ document.addEventListener("change", async (e) => {
 /* ---------- タブ ---------- */
 /* 予定などの「報告する」から開いた報告は、保存したら元の画面（予定など）に戻す。報告一覧には飛ばない */
 let reportReturnTab = null;
-const TAB_NAMES = ["home", "today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs", "materials", "hearings"];
+const TAB_NAMES = ["home", "today", "later", "ng", "list", "form", "visits", "stats", "admin", "about", "trash", "docs", "materials", "hearings"];
 const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
 function showTab(name) {
   if (name === "docs" && window.dcOpenMaker && window.dcOpenMaker()) return;   // 請求書・領収書メーカーは、他の資料と同じ全画面ビューアで開く
@@ -862,6 +864,7 @@ function showTab(name) {
   if (name === "home") renderHome();
   if (name === "today") renderToday();
   if (name === "later") renderLater();
+  if (name === "ng") renderNg();
   if (name === "list") renderList();
   if (name === "visits") renderVisitList();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
@@ -2607,12 +2610,13 @@ for (const id of ["#todayVisits", "#todayMissing"]) {
     if (v && inp.value !== v.visitDate) await saveVisitDate(v, inp.value);
   });
   $(id).addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-sedit], button[data-sdel], button[data-slater]");
+    const btn = e.target.closest("button[data-sedit], button[data-sdel], button[data-slater], button[data-sng]");
     if (!btn) return;
-    const v = visits.find((x) => x.id === (btn.dataset.sedit || btn.dataset.sdel || btn.dataset.slater));
+    const v = visits.find((x) => x.id === (btn.dataset.sedit || btn.dataset.sdel || btn.dataset.slater || btn.dataset.sng));
     if (!v || !canModify(v)) return;
     if (btn.dataset.sedit) editVisitFrom(v);
     else if (btn.dataset.slater) { btn.disabled = true; await moveVisitToLater(v); }
+    else if (btn.dataset.sng) { btn.disabled = true; if (!(await setVisitNg(v, true))) btn.disabled = false; }
     else await deleteVisitAsk(v);
   });
 }
@@ -2621,7 +2625,69 @@ for (const id of ["#todayVisits", "#todayMissing"]) {
    データは訪問（visits）のまま、項目に ml_later の印を付けるだけ（マップリストの「後で訪問」と同じリスト）。
    印の付いた訪問は、予定・訪問リスト・地図・集計には出ない。後日訪問リストに入れると訪問日と時刻を空にし、
    「日付を決める」で訪問日（と時刻）を入れて印を外すと、予定に戻る。 */
-const laterVisits = () => mlAllVisits.filter(isLaterVisit);
+const laterVisits = () => mlAllVisits.filter((v) => isLaterVisit(v) && !isNgVisit(v));
+
+/* ---------- 訪問NGリスト（閉業した店など、予定から外して NG として残す） ----------
+   データは訪問（visits）のまま、項目に ml_ng の印を付けるだけ（後日訪問リストと同じ仕組み）。
+   印の付いた訪問は、予定・後日訪問・訪問リスト・地図・集計には出ない。訪問日などはそのまま残すので、
+   「予定に戻す」で印を外すと元の場所（予定、または後日訪問リスト）に戻る。
+   予定タブのリンクと右上メニューは、どちらも同じ画面（#tab-ng）・同じデータ（ngVisits）を開く。 */
+const ngVisits = () => mlAllVisits.filter(isNgVisit);
+async function setVisitNg(v, on) {
+  if (!v || !canModify(v)) return false;
+  const items = clone(v.items || []).filter((i) => i.id !== "ml_ng");
+  if (on) items.push({ ...NG_ITEM });
+  const undo = visitUndo(v);
+  try {
+    await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+    const name = shopOf(v) || v.caseNo || "訪問先";
+    if (on) toastUndo(`「${name}」を訪問NGリストに入れました`, undo);
+    else toast(`「${name}」を予定に戻しました`);
+    return true;
+  } catch (err) { showBanner(err, on ? "訪問NGへの移動" : "予定への戻し"); return false; }
+}
+function renderNg() {
+  const all = ngVisits();
+  const n = all.length;
+  const cnt = $("#ngCount");
+  if (cnt) { cnt.textContent = n ? String(n) : ""; cnt.classList.toggle("hidden", !n); }
+  const link = $("#todayNgLabel");
+  if (link) link.textContent = `訪問NGリスト（${n}件）`;
+  const box = $("#ngList");
+  if (!box) return;
+  const q = ($("#ngSearch")?.value || "").trim().toLowerCase();
+  const list = all.filter((v) => keywordMatch(v, q)).sort((a, b) => caseNum(b) - caseNum(a));
+  box.innerHTML = list.length
+    ? `<p class="hint">${list.length}件${list.length !== n ? `（全部で${n}件）` : ""}</p>` + list.map((v) => {
+        const maps = mapsUrlOf(v);
+        const can = canModify(v);
+        const by = String(v.updatedBy || "").toLowerCase();
+        return `<div class="mini-row ng-row">
+      <div class="mini-main">
+        <div class="mini-title">${v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
+        <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
+        ${memoHtml(v)}
+        ${by ? `<div class="mini-sub">${esc(members?.names?.[by] || by.split("@")[0])}が訪問NGにしました</div>` : ""}
+      </div>
+      <div class="btn-row" style="margin:0">
+        ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a>` : ""}
+        ${can ? `<div class="btn-row row-actions"><button class="btn small primary" type="button" data-ng-back="${esc(v.id)}">${ic("undo")}予定に戻す</button><button class="btn small danger" type="button" data-ng-del="${esc(v.id)}">削除</button></div>` : `<p class="trash-note">戻せるのは、登録した本人か管理者です。</p>`}
+      </div>
+    </div>`;
+      }).join("")
+    : `<p class="empty">${n ? "条件に合う店舗はありません" : "訪問NGリストは空です<br><small>予定の「訪問NG」から入れられます</small>"}</p>`;
+}
+$("#ngSearch")?.addEventListener("input", renderNg);
+$("#ngList")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-ng-back], button[data-ng-del]");
+  if (!btn) return;
+  const v = ngVisits().find((x) => x.id === (btn.dataset.ngBack || btn.dataset.ngDel));
+  if (!v || !canModify(v)) return;
+  btn.disabled = true;
+  if (btn.dataset.ngBack) { if (!(await setVisitNg(v, false))) btn.disabled = false; }
+  else { await deleteVisitAsk(v); btn.disabled = false; } // 削除：確認のあとゴミ箱へ（7日間は元に戻せる。完全に消えるのは7日後）
+});
+$("#todayNgBtn")?.addEventListener("click", () => showTab("ng"));
 // 予定から後日訪問リストへ（訪問日・時刻は空にする）
 async function moveVisitToLater(v) {
   if (!v || !canModify(v)) return false;
@@ -3201,7 +3267,7 @@ function visitMiniHtml(v, opts = {}) {
       ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a>` : ""}
       ${demoLinksHtml(v.demoUrl || itemVal(v.items, "demoUrl"))}
       ${st.done ? "" : `<button class="btn small primary" type="button" data-report-visit="${esc(v.id)}">報告する</button>`}
-      ${canModify(v) ? `<div class="btn-row row-actions">${st.done ? "" : `<button class="btn small" type="button" data-slater="${esc(v.id)}">${ic("clock")}後日訪問リストへ</button><span class="date-pick"><button class="btn small" type="button" tabindex="-1">${ic("calendar")}日付を変更</button><input type="date" class="date-pick-input" data-sdate="${esc(v.id)}" value="${esc(v.visitDate || "")}" aria-label="訪問日を変更"></span>`}<button class="btn small" type="button" data-sedit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-sdel="${esc(v.id)}">削除</button></div>` : ""}
+      ${canModify(v) ? `<div class="btn-row row-actions">${st.done ? "" : `<button class="btn small" type="button" data-slater="${esc(v.id)}">${ic("clock")}後日訪問リストへ</button><span class="date-pick"><button class="btn small" type="button" tabindex="-1">${ic("calendar")}日付を変更</button><input type="date" class="date-pick-input" data-sdate="${esc(v.id)}" value="${esc(v.visitDate || "")}" aria-label="訪問日を変更"></span>`}<button class="btn small" type="button" data-sedit="${esc(v.id)}">編集</button><button class="btn small danger" type="button" data-sdel="${esc(v.id)}">削除</button><button class="btn small" type="button" data-sng="${esc(v.id)}">${ic("ban")}訪問NG</button></div>` : ""}
     </div>
   </div>`;
 }
@@ -3414,7 +3480,7 @@ function dupVisitsOfRow(row) {
   //  ・「以前訪問済み」：完了報告済み（visitStatus の done）の案件がある時だけ。過去分がすべて未報告なら出さない
   //  ・「すでに訪問リストに登録されています」：予定タブに入っている（後日訪問ではなく、訪問日がある）時だけ
   return findDupVisits(mapsField ? val(mapsField.id) : "", val("shopName"), val("city") || val("ward")).filter((v) => {
-    if (isLaterVisit(v)) return true;
+    if (isNgVisit(v) || isLaterVisit(v)) return true;
     if (wasVisited(v)) return visitStatus(v).done;
     return !!v.visitDate;
   });
@@ -3424,7 +3490,7 @@ function dupText(hits) {
   if (!hits.length) return "";
   const v = hits[0];
   const st = visitStatus(v);
-  const head = isLaterVisit(v) ? "後日訪問リストに入っています" : wasVisited(v) ? "以前訪問済みの店舗です" : "すでに訪問リストに登録されています";
+  const head = isNgVisit(v) ? "訪問NGリストに入っています" : isLaterVisit(v) ? "後日訪問リストに入っています" : wasVisited(v) ? "以前訪問済みの店舗です" : "すでに訪問リストに登録されています";
   return `${head}：${v.caseNo || ""}（${v.visitDate ? fmtDateJa(v.visitDate) : "日付未定"}${personOf(v) ? `・${personOf(v)}` : ""}${st.done ? `・結果：${st.result || "報告済み"}` : "・未報告"}）${hits.length > 1 ? ` ほか${hits.length - 1}件` : ""}`;
 }
 /* カードに黄色の警告を出す（リンクを貼った時点・読み取った後の両方で確認） */
@@ -4227,6 +4293,9 @@ const isLaterVisit = (v) => (v.items || []).some((i) => i.id === "ml_later");
 // マップリストから入れた訪問か（店の場所IDの印 ml_placeId は、マップリストから入れるときだけ付く。手で入れた訪問には付かない）
 const isMlVisit = (v) => (v.items || []).some((i) => i.id === "ml_placeId");
 const LATER_ITEM = { id: "ml_later", label: "後で訪問", type: "text", value: "1" };
+// 訪問NG：visits の項目に ml_ng の印を付ける（予定・訪問リスト・後日訪問・集計には出さず、訪問NGリストにだけ出す）
+const isNgVisit = (v) => (v.items || []).some((i) => i.id === "ml_ng");
+const NG_ITEM = { id: "ml_ng", label: "訪問NG", type: "text", value: "1" };
 const LATER_LOCAL = "vla:later"; // 以前の端末内の「後で訪問」（一度だけ visits に移す）
 
 // 店の id（Googleの場所ID）か、訪問の id から、完了報告の訪問を探す（後で訪問も含む全部から）
@@ -4280,7 +4349,7 @@ window.dcVisitBridge = {
 
   // 後で訪問の一覧（visits のうち ml_later の印が付いたもの）
   laterList() {
-    return mlAllVisits.filter(isLaterVisit).map(visitItem);
+    return laterVisits().map(visitItem);
   },
 
   // 店を訪問リストに入れる（案件番号は完了報告と同じ共通の連番）
