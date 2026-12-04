@@ -19,6 +19,30 @@ const CASE = /^[A-Z]{1,3}\d{3}$|^DC-?\d+$/;
 const MAPS = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)\/[^\s"'<>]*$/i;
 const KEEP = ["shopName", "prefecture", "city", "ward", "category", "hours", "address", "phone", "rating", "website", "visitTime", "personName"];
 
+// 依頼を預けたら、GitHub（hrhk-dc/dc-demo-lp の demo-dispatch）にも合図を送り、デモの自動作成を起動する。
+// トークン（Actionsの起動だけができる細かい権限のもの）は、Cloudflareのシークレット GITHUB_DISPATCH_TOKEN に置く。ブラウザには出さない。
+// 同じ案件・同じマップのリンクへの重複起動は、KVの送信済み印（"sent:<案件番号>"）で防ぐ。起動に失敗した時は印を付けない（次の保存でやり直す）。
+const DISPATCH_URL = "https://api.github.com/repos/hrhk-dc/dc-demo-lp/actions/workflows/demo-dispatch.yml/dispatches";
+export async function dispatchDemo(env, { caseNo, mapsUrl, visitDate }, fetchFn = fetch) {
+  const token = String(env.GITHUB_DISPATCH_TOKEN || "").trim();
+  if (!token) return "no-token";                                   // 未設定の間は、何もしない（従来どおり依頼だけ預かる）
+  const sent = await env.DEMO_URLS.get("sent:" + caseNo, "json");
+  if (sent?.mapsUrl === mapsUrl) return "already";                 // 送信済み
+  const inputs = { caseNo, mapsUrl };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(visitDate || "")) inputs.visitDate = visitDate;
+  const r = await fetchFn(DISPATCH_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "dc-report-app", "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ ref: "main", inputs })
+  });
+  if (r.status !== 204) return "failed:" + r.status;
+  await env.DEMO_URLS.put("sent:" + caseNo, JSON.stringify({ mapsUrl, at: new Date().toISOString() }));
+  return "sent";
+}
+
 function tokenOk(request, env) {
   const TOKEN = String(env.INTEGRATION_TOKEN || "").trim();
   const got = String(request.headers.get("x-integration-token") || "").trim();
@@ -33,7 +57,7 @@ export async function onRequestPost({ request, env }) {
     let body;
     try { body = await request.json(); } catch { return json(400, { ok: false, error: "JSONの形式が正しくありません" }); }
     const list = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
-    const queued = [];
+    const queued = [], dispatched = {};
     for (const it of list) {
       const caseNo = String(it.caseNo || "").trim().toUpperCase();
       const mapsUrl = String(it.mapsUrl || "").trim();
@@ -47,8 +71,12 @@ export async function onRequestPost({ request, env }) {
         caseNo, mapsUrl, visitDate: String(it.visitDate || "").slice(0, 10), info, at: new Date().toISOString()
       }));
       queued.push(caseNo);
+      try {
+        const res = await dispatchDemo(env, { caseNo, mapsUrl, visitDate: String(it.visitDate || "").slice(0, 10) });
+        dispatched[caseNo] = res;
+      } catch (e) { dispatched[caseNo] = "error"; }   // 合図が失敗しても、依頼の保存は成功のまま
     }
-    return json(200, { ok: true, queued });
+    return json(200, { ok: true, queued, dispatched });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });
   }
