@@ -12,7 +12,7 @@ import { geocodeJpAddress, withArea } from "./jp-geocode.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-const POS_KEY = "dc-visit-pos-v3"; // v1・v2 は町の真ん中や地図の中心の位置が混ざっているので使わない
+const POS_KEY = "dc-visit-pos-v4"; // v1・v2 は町の真ん中や地図の中心の位置が混ざっているので使わない
 const SORTS = [["route", "ルート順"], ["plan", "予定の順"]];
 // 業種で絞る：全て／飲食（業種が飲食店）／その他（飲食店以外。業種が未入力の店も含む）
 const KINDS = [["all", "全て"], ["food", "飲食"], ["other", "その他"]];
@@ -92,7 +92,7 @@ const linkQ = limiter(3);
 const geoQ = limiter(1, 1100);
 const pending = new Map(); // 同じ店を二重に調べない
 
-const RANK = { city: 1, town: 2, addr: 3 };
+const RANK = { city: 1, view: 2, town: 2, addr: 3 }; // view：リンクの地図の表示の中心（店の近く）
 const rank = (p) => (p ? RANK[p.level] || 0 : 0);
 const asPos = (j, level) => ({ lat: j.lat, lng: j.lng, level, approx: level !== "addr" });
 
@@ -117,7 +117,7 @@ async function lookupAddr(addr, area) {
   let mine = null;
   try {
     const hit = await geocodeJpAddress(withArea(addr, area));
-    if (hit && RANK[hit.level] >= 3) mine = asPos(hit, hit.level);
+    if (hit && RANK[hit.level] >= 1) mine = asPos(hit, hit.level);
   } catch { /* 端末から聞けないときは、サーバーに任せる */ }
   if (mine && mine.level === "addr") return mine;
   try {
@@ -146,7 +146,9 @@ function knownPos(v, h) {
   }
   const key = posKey(v, h);
   const hit = key ? readCache()[key] : null;
-  return okPos(hit) && RANK[hit.level] >= 3 ? hit : null; // 番地まで分かった位置だけ（町・市の真ん中は使わない）
+  if (!okPos(hit) || !(RANK[hit.level] >= 1)) return null;
+  // 番地まで分からなかった（おおよその）位置は、1時間たったら調べ直す
+  return hit.level === "addr" || Date.now() - (hit.t || 0) < 3600e3 ? hit : null;
 }
 const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || null;
 
@@ -180,11 +182,12 @@ function findPos(v, h) {
       catch { failed = true; note(k, null, true); }
     }
     // 3) 住所が無いときは、店名＋地域で探す
-    if (rank(best) < 3 && !addrs.length && q) {
+    if (rank(best) < 2 && !addrs.length && q) {
       try { const c = await geoQ(() => lookupText(q)); take(c); note("店名", c); }
       catch { failed = true; note("店名", null, true); }
     }
-    if (rank(best) >= 3) { saveCache(key, best); return { pos: best }; }
+    if (rank(best) < 2 && url) { const c = coordsFromMapsUrl(url, true); if (c) take({ ...c, level: "view", approx: true }); } // 通信できなくても、リンクの地図の中心なら分かる
+    if (rank(best) >= 1) { saveCache(key, best); return { pos: best }; } // 番地まで分からなくても、一番詳しい位置でピンを立てる（おおよその位置の見た目になる）
     const why = !addr && !url && !q ? "noaddr" : best ? "rough" : failed ? "error" : "notfound";
     const res = { why, detail: steps.join("・") };
     if (why !== "error") missMemo.set(key, res);
@@ -498,6 +501,7 @@ function renderCard(list, no) {
         <div class="vm-card-name">${h.esc(h.shopOf(v) || "（店舗名なし）")}</div>
         <div class="vm-card-sub">${[h.placeOf(v), h.industryOf(v), h.personOf(v)].filter(Boolean).map(h.esc).join(" · ")}</div>
         ${addr || dist ? `<div class="vm-card-sub">${[addr, dist].filter(Boolean).map(h.esc).join(" · ")}</div>` : ""}
+        ${r.pos?.approx ? `<div class="vm-card-sub vm-approx">おおよその位置です（番地までは分かっていません）。住所を番地まで入れると正確な位置になります</div>` : ""}
         ${!r.pos && !r.busy ? `<div class="vm-card-sub vm-approx">位置が不明：${h.esc(WHY[r.why] || WHY.notfound)}</div>` : ""}
         ${h.memoHtml ? h.memoHtml(v) : ""}
       </div>
