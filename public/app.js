@@ -4064,7 +4064,7 @@ async function refreshAll() {
     renderAllExtras();
     watchData();                 // 止まっていた見張りがあっても、ここで張り直してサーバーから読み直す
     watchMembers(currentUser);   // メンバー名簿も読み直す
-    toast(`最新の情報に更新しました（報告${reports.length}件・訪問${mlAllVisits.length}件）`);
+    toast("更新しました");
   } catch (err) {
     showBanner(err, "最新の情報の読み込み");
   } finally {
