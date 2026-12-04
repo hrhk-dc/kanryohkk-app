@@ -12,7 +12,7 @@ import { geocodeJpAddress, withArea } from "./jp-geocode.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-const POS_KEY = "dc-visit-pos-v2"; // v1 は市の真ん中の位置が混ざっているので使わない
+const POS_KEY = "dc-visit-pos-v3"; // v1・v2 は町の真ん中や地図の中心の位置が混ざっているので使わない
 const SORTS = [["route", "ルート順"], ["plan", "予定の順"]];
 // 業種で絞る：全て／飲食（業種が飲食店）／その他（飲食店以外。業種が未入力の店も含む）
 const KINDS = [["all", "全て"], ["food", "飲食"], ["other", "その他"]];
@@ -117,7 +117,7 @@ async function lookupAddr(addr, area) {
   let mine = null;
   try {
     const hit = await geocodeJpAddress(withArea(addr, area));
-    if (hit && RANK[hit.level] >= 2) mine = asPos(hit, hit.level);
+    if (hit && RANK[hit.level] >= 3) mine = asPos(hit, hit.level);
   } catch { /* 端末から聞けないときは、サーバーに任せる */ }
   if (mine && mine.level === "addr") return mine;
   try {
@@ -146,7 +146,7 @@ function knownPos(v, h) {
   }
   const key = posKey(v, h);
   const hit = key ? readCache()[key] : null;
-  return okPos(hit) && RANK[hit.level] >= 2 ? hit : null;
+  return okPos(hit) && RANK[hit.level] >= 3 ? hit : null; // 番地まで分かった位置だけ（町・市の真ん中は使わない）
 }
 const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || null;
 
@@ -180,11 +180,11 @@ function findPos(v, h) {
       catch { failed = true; note(k, null, true); }
     }
     // 3) 住所が無いときは、店名＋地域で探す
-    if (rank(best) < 2 && !addrs.length && q) {
+    if (rank(best) < 3 && !addrs.length && q) {
       try { const c = await geoQ(() => lookupText(q)); take(c); note("店名", c); }
       catch { failed = true; note("店名", null, true); }
     }
-    if (rank(best) >= 2) { saveCache(key, best); return { pos: best }; }
+    if (rank(best) >= 3) { saveCache(key, best); return { pos: best }; }
     const why = !addr && !url && !q ? "noaddr" : best ? "rough" : failed ? "error" : "notfound";
     const res = { why, detail: steps.join("・") };
     if (why !== "error") missMemo.set(key, res);

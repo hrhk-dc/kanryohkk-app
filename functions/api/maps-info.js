@@ -73,6 +73,8 @@ async function handle(req) {
     if (info.addressHint && !parts.address) parts.address = info.addressHint; // 検索の形のリンクで、parseMapsUrl が分けておいた住所
     const out = { name: parts.name, lat: info.lat ?? null, lng: info.lng ?? null, prefecture: "", city: "", ward: "", town: "", area: "", address: "", nameGuess: false, nameSource: "", addressGuess: false, addressSource: "", category: "", categoryDetail: "", categoryGuess: false, categoryRaw: "", categorySource: "", phone: "", hours: "", hoursSource: "", website: "", insta: "" };
 
+    // ?pos=1：地図の表示の中心（@ など）は店の場所ではないので使わず、住所・店名から探す（店そのものの座標 !3d!4d / q=緯度,経度 だけを信用）
+    if (new URL(req.url).searchParams.get("pos") && info.lat != null && !info.exactLl) { out.lat = null; out.lng = null; }
     // 1) 座標がないリンクは、店名・住所から場所を探す（OpenStreetMap の Nominatim）。
     //    探す順（3回まで）：「店名 住所」→ 住所だけ（店は座標の近くから、店名で探す。店名は OpenStreetMap に無いことが多いので、住所が一番確か）
     //    → 番地を除いた住所（町名まで。番地までは見つからないことが多い）→ 店名だけ → 最初の2語。見つけた場所は目安なので、その旨を知らせる

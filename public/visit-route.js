@@ -106,7 +106,9 @@ export function coordsFromMapsUrl(u) {
   const q = url.searchParams.get("q") || url.searchParams.get("query") || url.searchParams.get("destination") || "";
   const qll = q.match(new RegExp(`^\\s*${num}\\s*,\\s*${num}`));
   const pll = ["ll", "sll", "center"].map((k) => (url.searchParams.get(k) || "").match(new RegExp(`^\\s*${num}\\s*,\\s*${num}`))).find(Boolean);
-  const m = pin || at || qll || pll;
+  // @ や ll・sll・center は地図の表示の中心で、店の場所ではない（町の真ん中・学校の上に立ってしまう）。店そのものの座標だけ使う
+  void at; void pll;
+  const m = pin || qll;
   if (!m) return null;
   const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
   if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return null;
