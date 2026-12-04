@@ -17,7 +17,7 @@ const json = (status, body) => new Response(JSON.stringify(body), {
 });
 const CASE = /^[A-Z]{1,3}\d{3}$|^DC-?\d+$/;
 const MAPS = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)\/[^\s"'<>]*$/i;
-const KEEP = ["shopName", "prefecture", "city", "ward", "category", "hours", "address", "phone", "rating", "website", "visitTime", "personName"];
+const KEEP = ["shopName", "area", "prefecture", "city", "ward", "category", "hours", "address", "phone", "rating", "website", "visitTime", "personName"];
 
 // 依頼を預けたら、GitHub（hrhk-dc/dc-demo-lp の demo-dispatch）にも合図を送り、デモの自動作成を起動する。
 // トークン（Actionsの起動だけができる細かい権限のもの）は、Cloudflareのシークレット GITHUB_DISPATCH_TOKEN に置く。ブラウザには出さない。
@@ -62,7 +62,8 @@ export async function putRequestFile(env, { caseNo, mapsUrl, visitDate, info = {
     try { if (JSON.parse(atob(String(j.content || "").replace(/\n/g, ""))).mapsUrl === mapsUrl) return "exists"; } catch { /* 読めなければ上書き */ }
     sha = j.sha;
   } else if (cur.status !== 404) return "failed:" + cur.status;
-  const area = [info.prefecture, info.city].filter(Boolean).join("");
+  // 地域：フォームの「地域」欄（マップ読み取りが入れる area）を優先。無ければ 都道府県＋市＋区 から組み立てる
+  const area = info.area || [info.prefecture, info.city, info.ward].filter(Boolean).join("");
   const body = { caseNo, mapsUrl, visitDate: visitDate || "", shopName: info.shopName || "", area, category: info.category || "" };
   const put = await fetchFn(url, {
     method: "PUT", headers,

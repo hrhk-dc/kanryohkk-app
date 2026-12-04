@@ -107,3 +107,13 @@ test("依頼ファイル：トークンなし・失敗は結果に出る", async
   assert.equal(await putRequestFile({}, item, async () => ({ status: 200 })), "no-token");
   assert.equal(await putRequestFile({ GITHUB_DISPATCH_TOKEN: "t" }, item, async () => ({ status: 403 })), "failed:403");
 });
+
+test("依頼ファイルの area：フォームの地域欄を優先し、無ければ 都道府県＋市＋区", async () => {
+  const bodies = [];
+  const f = async (url, init = {}) => { if (!init.method) return { status: 404 }; bodies.push(JSON.parse(Buffer.from(JSON.parse(init.body).content, "base64").toString("utf8"))); return { status: 201 }; };
+  const env = { GITHUB_DISPATCH_TOKEN: "t" };
+  await putRequestFile(env, { ...item, info: { area: "埼玉県戸田市", prefecture: "東京都" } }, f);
+  await putRequestFile(env, { ...item, caseNo: "A101", info: { prefecture: "東京都", city: "千代田区", ward: "神田" } }, f);
+  assert.equal(bodies[0].area, "埼玉県戸田市");
+  assert.equal(bodies[1].area, "東京都千代田区神田");
+});
