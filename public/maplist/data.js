@@ -149,6 +149,26 @@
     return snap.docs.map((d) => blockOf({ ...d.data(), id: blockIdOf(d) }));
   }
 
+  // サイト確認の裏の見回り：確認が済んだ店から、画面の候補を外す（window.VLA_SITE_OWN が受け取る）
+  const siteShops = (list) => list.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || '', lat: s.lat, lng: s.lng }));
+  function pollSites(list) {
+    let left = list.slice();
+    const waits = [25, 25, 40, 60, 90, 120];   // 秒（合計およそ6分）
+    const step = async () => {
+      if (!left.length || !waits.length) return;
+      await new Promise((r) => setTimeout(r, waits.shift() * 1000));
+      try {
+        const sj = await api('/api/ml-site-check', { shops: siteShops(left), poll: true });
+        const r = sj.results || {};
+        const own = left.filter((s) => r[String(s.id)] === 'own').map((s) => s.id);
+        left = left.filter((s) => !r[String(s.id)]);
+        if (own.length && window.VLA_SITE_OWN) window.VLA_SITE_OWN(own);
+      } catch (e) { /* 次の見回りでもう一度 */ }
+      step();
+    };
+    step();
+  }
+
   // ---------- 公開する関数 ----------
   window.VLA_DATA = {
     GROUPS,
@@ -165,12 +185,15 @@
         .filter((s) => town || s.distance <= radius)  // 町名まるごとは範囲（矩形）で絞っている
         .filter((s) => !s.website && !s.brand && !(window.VLA_IS_CHAIN && window.VLA_IS_CHAIN(s.name)))   // 絶対条件（二重の確認）：サイトのある店・チェーン店は、画面に出さない（名前でも見る）
         .sort((a, b) => a.distance - b.distance);
-      // Google マップのウェブサイト欄（地球儀マーク）が独自ドメインの店は外す（SNSのみ・なしは残す）。調べられなかった店は残す
+      // Google マップのウェブサイト欄（地球儀マーク）が独自ドメインの店は外す（SNSのみ・なしは残す）。
+      // 確認済みの店はここで即外す。未確認の店は先に出し、裏で GitHub Actions が調べ、分かった店から外す（検索は待たせない）
       let kept = shops;
       try {
-        const sj = await api('/api/ml-site-check', { shops: shops.slice(0, 20).map((s) => ({ id: String(s.id), name: s.name, address: s.address || '', lat: s.lat, lng: s.lng, altNames: s.altNames || [] })) });
+        const sj = await api('/api/ml-site-check', { shops: siteShops(shops) });
         const r = sj.results || {};
-        kept = shops.filter((s) => !(r[String(s.id)] && r[String(s.id)].status === 'own'));
+        kept = shops.filter((s) => r[String(s.id)] !== 'own');
+        const pend = shops.filter((s) => (sj.pending || []).includes(String(s.id)));
+        if (pend.length) pollSites(pend);
       } catch (e) { /* 確認できなくても検索は止めない */ }
       return { shops: kept, hasMore: j.hasMore === true };
     },
