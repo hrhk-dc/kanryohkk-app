@@ -509,7 +509,7 @@ function showError(el, err, action) {
 /* 画面上部にエラーを表示（読み込み・削除など） */
 function showBanner(err, action) {
   const b = $("#errorBanner");
-  b.innerHTML = errorHtml(err, action) + `<button class="err-close" type="button" aria-label="閉じる">×</button>`;
+  b.innerHTML = errorHtml(err, action) + `<button class="err-close" type="button" aria-label="閉じる">${ic("close")}</button>`;
   b.classList.remove("hidden");
   console.error(`[${action}]`, err);
 }
@@ -682,6 +682,12 @@ function setVisits(all) {
   trashVisits = all.filter(isTrashed);
   renderTrash(); purgeExpiredTrash();
 }
+// データが更新された時は、いま見えているタブの一覧だけを描き直す（見えていないタブは、開いた時に描く＝showTab）
+function renderLists() {
+  const visible = (n) => { const el = document.getElementById(`tab-${n}`); return !!el && !el.classList.contains("hidden"); };
+  if (visible("list")) renderList();
+  if (visible("visits")) renderVisitList();
+}
 function subscribe() {
   for (const [key, def] of Object.entries(FORMATS)) {
     unsubs.push(onSnapshot(doc(db, "settings", def.doc), (snap) => {
@@ -700,8 +706,7 @@ function subscribe() {
 
   unsubs.push(onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc")), (snap) => {
     setReports(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    renderList();
-    renderVisitList();
+    renderLists();
     renderAllExtras();
   }, (err) => showBanner(err, "報告一覧の読み込み")));
 
@@ -709,8 +714,7 @@ function subscribe() {
     setVisits(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     migrateLaterFromLocal();
     applyDemoUrls();
-    renderList();
-    renderVisitList();
+    renderLists();
     renderAllExtras();
     window.dispatchEvent(new Event("dc-visits-changed")); // マップリストの画面も、同じ訪問リストを読み直す
   }, (err) => showBanner(err, "訪問リストの読み込み")));
@@ -851,6 +855,8 @@ function showTab(name) {
   if (name === "home") renderHome();
   if (name === "today") renderToday();
   if (name === "later") renderLater();
+  if (name === "list") renderList();
+  if (name === "visits") renderVisitList();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
   if (name === "hearings") loadHearings();
   if (name === "stats") renderStats();
@@ -1332,13 +1338,18 @@ $("#reportCases").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-remove-case]");
   if (!btn) return;
   syncCases();
+  // 外す案件で撮ったばかり（まだ保存していない）写真は、写真のデータも消す
+  const gone = Object.entries(reportCases[Number(btn.dataset.removeCase)]?.v || {}).flatMap(([, x]) => String(x || "").split(",")).filter((id) => photosAddedInForm.has(id));
+  gone.forEach((id) => photosAddedInForm.delete(id));
+  if (gone.length) deletePhotos(gone);
   reportCases.splice(Number(btn.dataset.removeCase), 1);
   renderReportForm();
 });
 
 function resetForm() {
   editingId = null;
-  photosAddedInForm.clear();
+  // 保存せずに入力をやめた時：入力中に撮った写真は、どの報告にも入らないので写真のデータも消す（保存成功時は先に空にしてあるので消えない）
+  if (photosAddedInForm.size) { deletePhotos([...photosAddedInForm]); photosAddedInForm.clear(); }
   reportReturnTab = null;
   reportCases = [{ v: {} }];
   $("#formTitle").textContent = "完了報告";
@@ -1410,6 +1421,7 @@ $("#reportForm").addEventListener("submit", async (e) => {
       store.del("report");
     }
     const back = reportReturnTab;
+    photosAddedInForm.clear(); // 保存できた写真は報告のものになったので、消さない
     resetForm();
     showTab(back || "list");
   } catch (err2) {
@@ -1509,6 +1521,7 @@ function refreshResultOptions() {
 const SORTERS = {
   new: (a, b) => tsNum(b.createdAt) - tsNum(a.createdAt),
   old: (a, b) => tsNum(a.createdAt) - tsNum(b.createdAt),
+  visitDay: (a, b) => String(reportDay(b) || "").localeCompare(String(reportDay(a) || "")) || tsNum(b.createdAt) - tsNum(a.createdAt),
   received: (a, b) => byEmptyLast(firstOfType(b.items, ["datetime"]), firstOfType(a.items, ["datetime"])),
   caseName: (a, b) => byEmptyLast(reportTitle(a), reportTitle(b), true)
 };
@@ -1533,6 +1546,13 @@ function refreshReportPersonOptions() {
   sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
 }
 
+const LIST_PAGE = 40;
+let listLimit = LIST_PAGE, listSig = "";
+$("#reportList").addEventListener("click", (e) => {
+  if (!e.target.closest("#listMore")) return;
+  listLimit += LIST_PAGE;
+  renderList();
+});
 function renderList() {
   refreshResultOptions();
   refreshReportPersonOptions();
@@ -1582,7 +1602,13 @@ function renderList() {
     return reportPerson(r) || members?.names?.[e] || (myName && r.authorUid === currentUser?.uid ? myName : "") || e.split("@")[0] || "（名前なし）";
   };
 
-  $("#reportList").innerHTML = list.map((r) => {
+  // 一度に描くのは40件まで（件数が増えても重くならないように）。条件を変えたら先頭に戻す。件数・成約率は全件で数えたまま
+  const sig = [q, resF, authF, sort, dayF, dayT].join("\u0001");
+  if (sig !== listSig) { listSig = sig; listLimit = LIST_PAGE; }
+  const pageList = list.slice(0, listLimit);
+  const moreHtml = list.length > pageList.length ? `<div class="btn-row list-more"><button class="btn" id="listMore" type="button">もっと見る（残り ${list.length - pageList.length}件）</button></div>` : "";
+
+  $("#reportList").innerHTML = pageList.map((r) => {
     const title = reportTitle(r);
     const result = itemVal(r.items, "result");
     const caseNo = firstOfType(r.items, ["caseNo"]);
@@ -1640,7 +1666,7 @@ function renderList() {
         ${actions}
       </div>
     </article>`;
-  }).join("");
+  }).join("") + moreHtml;
 }
 
 $("#reportList").addEventListener("click", async (e) => {
@@ -3432,7 +3458,7 @@ function hydratePhotos(root = document) {
 }
 new MutationObserver(() => hydratePhotos()).observe(document.body, { childList: true, subtree: true });
 function photoThumbs(ids, removable = false) {
-  return ids.filter(Boolean).map((id) => `<span class="ph"><img data-photo="${esc(id)}" alt="写真">${removable ? `<button type="button" class="ph-x" data-ph-remove="${esc(id)}" aria-label="写真を外す">×</button>` : ""}</span>`).join("");
+  return ids.filter(Boolean).map((id) => `<span class="ph"><img data-photo="${esc(id)}" alt="写真">${removable ? `<button type="button" class="ph-x" data-ph-remove="${esc(id)}" aria-label="写真を外す">${ic("close")}</button>` : ""}</span>`).join("");
 }
 document.addEventListener("change", async (e) => {
   const input = e.target.closest("input[data-photo-input]");

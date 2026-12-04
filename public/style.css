@@ -2326,3 +2326,10 @@ button.home-bar-cell:active { transform: scale(.97); }
 .dc-dialog-box { width: min(420px, 100%); padding: 22px 20px 18px; border-radius: 24px; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 24px 60px rgba(0, 0, 0, .55); color: #fff; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 .dc-dialog-msg { margin: 0 0 18px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
 .dc-dialog-btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* ×・←の文字記号を線のアイコンに替えた分の大きさ（1.5px線は .ic の既定） */
+.err-close .ic, .ph-x .ic { width: 14px; height: 14px; display: block; margin: auto; }
+.err-close { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
+.ph-x { display: flex; align-items: center; justify-content: center; padding: 0; }
+.doc-back { display: inline-flex; align-items: center; gap: 4px; }
+.doc-back .ic { width: 16px; height: 16px; }
