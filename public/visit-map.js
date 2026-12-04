@@ -13,7 +13,7 @@ import { geocodeJpAddress, withArea } from "./jp-geocode.js";
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const POS_KEY = "dc-visit-pos-v4"; // v1・v2 は町の真ん中や地図の中心の位置が混ざっているので使わない
-const SORTS = [["route", "ルート順"], ["plan", "予定の順"]];
+const SORTS = [["route", "ルート順"], ["plan", "予定の順"], ["spec", "時間指定"]]; // 時間指定：時間指定のある店だけ、開始の早い順
 // 業種で絞る：全て／飲食（業種が飲食店）／その他（飲食店以外。業種が未入力の店も含む）
 const KINDS = [["all", "全て"], ["food", "飲食"], ["other", "その他"]];
 // 完了報告済みの訪問は、地図（一覧・番号・ピン・件数）に出さない
@@ -379,6 +379,11 @@ function dragSheet(grab, root) {
 
 // 店の並び（地図に出せる店だけ。番号はこの順で1から）
 function ordered() {
+  const h = S.ctx.h;
+  if (S.sort === "spec") { // 時間指定のある店だけ、開始の早い順（同じ開始なら終了の早い順）
+    const sp = (r) => (h.specOf ? h.specOf(r.v) : null);
+    return S.rows.filter((r) => r.pos && sp(r)).sort((a, b) => sp(a).key.localeCompare(sp(b).key) || (sp(a).to || "99:99").localeCompare(sp(b).to || "99:99"));
+  }
   const located = S.rows.filter((r) => r.pos);
   const pts = located.map((r) => r.pos);
   let idx = located.map((_, i) => i);
@@ -389,6 +394,7 @@ function ordered() {
 function noteText(list) {
   const h = S.ctx.h;
   const parts = [];
+  if (S.sort === "spec") parts.push(list.length ? "時間指定のあるお店だけを、開始の早い順に並べています。" : "時間指定のあるお店はありません。編集で「時間指定」を入れると、ここに出ます。");
   if (S.sort === "plan") parts.push(curSet()?.showDate ? "日付と時間の順に番号を付けています。" : "予定の時間の順に番号を付けています。");
   if (S.sort === "route") {
     const total = pathLen(list.map((r) => r.pos), list.map((_, i) => i), S.me);
@@ -408,7 +414,9 @@ const WHY = {
   error: "通信がうまくいかず、場所を調べられませんでした。地図を開き直すと、もう一度調べます",
 };
 
-const pinHtml = (n, r) => `<span class="vm-pin${String(n).length > 1 ? " two" : ""}${S.sel === r.v.id ? " on" : ""}${r.done ? " done" : ""}${r.pos?.approx ? " approx" : ""}">${n}</span>`;
+// 時間指定のある店は、ピンの色を変えて、上に時間を短く出す（例：10:00-12:00）
+const specShort = (r) => { const s = S.ctx.h.specOf ? S.ctx.h.specOf(r.v) : null; return s ? (s.from && s.to ? `${s.from}-${s.to}` : s.from ? `${s.from}-` : `-${s.to}`) : ""; };
+const pinHtml = (n, r) => { const sp = specShort(r); return `<span class="vm-pin${String(n).length > 1 ? " two" : ""}${S.sel === r.v.id ? " on" : ""}${r.done ? " done" : ""}${r.pos?.approx ? " approx" : ""}${sp ? " spec" : ""}">${n}${sp ? `<i class="vm-pin-t">${sp}</i>` : ""}</span>`; };
 
 function legText(list, i) {
   const r = list[i];
@@ -452,7 +460,7 @@ function render() {
     return `<li class="${S.sel === v.id ? "on" : ""}${r.done ? " done" : ""}" data-vm-pick="${h.esc(v.id)}">
       <span class="vm-no${String(i + 1).length > 1 ? " two" : ""}">${i + 1}</span>
       <div class="vm-li-main"><b>${h.esc(h.shopOf(v) || "（店舗名なし）")}</b>
-        <small>${[t, h.placeOf(v), leg].filter(Boolean).map(h.esc).join(" · ")}</small></div>
+        <small>${[h.specText ? (h.specText(v) ? `時間指定 ${h.specText(v)}` : "") : "", t, h.placeOf(v), leg].filter(Boolean).map(h.esc).join(" · ")}</small></div>
       ${r.done ? `<span class="badge st-done">報告済み</span>` : ""}
     </li>`;
   }).join("");
@@ -497,7 +505,7 @@ function renderCard(list, no) {
   box.innerHTML = `<div class="vm-card-in">
       ${n ? `<span class="vm-no big${String(n).length > 1 ? " two" : ""}">${n}</span>` : ""}
       <div class="vm-card-main">
-        <div class="vm-card-top">${curSet()?.showDate && S.ctx.dateText ? `<b>${h.esc(S.ctx.dateText(v))}</b>` : ""}${h.timeText(v) ? `<b>${h.esc(h.timeText(v))}</b>` : ""}${v.caseNo ? `<span class="case-no">${h.esc(v.caseNo)}</span>` : ""}${h.statusHtml(v)}</div>
+        <div class="vm-card-top">${curSet()?.showDate && S.ctx.dateText ? `<b>${h.esc(S.ctx.dateText(v))}</b>` : ""}${h.timeText(v) ? `<b>${h.esc(h.timeText(v))}</b>` : ""}${h.specText && h.specText(v) ? `<b class="vm-spec-tag">時間指定 ${h.esc(h.specText(v))}</b>` : ""}${v.caseNo ? `<span class="case-no">${h.esc(v.caseNo)}</span>` : ""}${h.statusHtml(v)}</div>
         <div class="vm-card-name">${h.esc(h.shopOf(v) || "（店舗名なし）")}</div>
         <div class="vm-card-sub">${[h.placeOf(v), h.industryOf(v), h.personOf(v)].filter(Boolean).map(h.esc).join(" · ")}</div>
         ${addr || dist ? `<div class="vm-card-sub">${[addr, dist].filter(Boolean).map(h.esc).join(" · ")}</div>` : ""}

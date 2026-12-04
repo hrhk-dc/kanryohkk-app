@@ -1885,6 +1885,16 @@ body.vm-open .toast { z-index: 10050; bottom: calc(24px + env(safe-area-inset-bo
 .vm-pin.two { font-size: 12.5px; letter-spacing: -.03em; }
 .vm-pin.done { background: #3a3d46; color: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 2.5px #8a8f9c, 0 3px 10px rgba(0, 0, 0, .35); }
 .vm-pin.approx { box-shadow: inset 0 0 0 2.5px #00B4D8, 0 0 0 2px rgba(255, 255, 255, .85), 0 3px 10px rgba(0, 0, 0, .45); }
+/* 時間指定のある店：ピンの縁をマゼンタにして、上に時間を小さく出す */
+.vm-pin { position: relative; }
+.vm-pin.spec { background: #2a0f1d; box-shadow: inset 0 0 0 2.5px var(--magenta), 0 3px 10px rgba(0, 0, 0, .45); }
+.vm-pin-t {
+  position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); white-space: nowrap;
+  padding: 2px 7px; border-radius: 999px; background: rgba(11, 13, 18, .92); color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 46, 136, .7); font: 600 10.5px/1.3 inherit; font-style: normal; letter-spacing: 0; pointer-events: none;
+}
+.vm-spec-tag { color: #fff; }
+.vdate.spec { color: var(--magenta); }
 .vm-pin.on { transform: scale(1.25); box-shadow: inset 0 0 0 2.5px #7DD3FF, 0 0 0 3px rgba(255, 46, 136, .55), 0 0 18px rgba(0, 229, 255, .8); }
 .vm-me { display: block; width: 18px; height: 18px; border-radius: 50%; background: #2f8cff; box-shadow: 0 0 0 3px #fff, 0 0 0 9px rgba(47, 140, 255, .25); }
 

@@ -78,6 +78,8 @@ const FORMATS = {
       { id: "website", label: "ホームページ", type: "url", required: false, auto: true },
       { id: "personName", label: "担当者名", type: "text", required: false },
       { id: "visitTime", label: "訪問予定時刻", type: "time", required: false },
+      { id: "specFrom", label: "時間指定（何時から）", type: "timespec", required: false },
+      { id: "specTo", label: "時間指定（何時まで）", type: "timespec", required: false },
       { id: "memo", label: "メモ", type: "textarea", required: false }
     ]
   }
@@ -780,6 +782,10 @@ function normalizeFormat(key) {
   if (key === "visit") { // 「Googleの評価」は、今は Google を呼ばず常に空なので、保存済みのフォーマットからも外す（入れ済みの値は訪問の中に残る）
     formats.visit = formats.visit.filter((f) => f.id !== "rating");
   }
+  if (key === "visit" && !formats.visit.some((f) => f.id === "specFrom")) { // 時間指定（何時から・何時まで）：保存済みのフォーマットにも足す
+    const at = formats.visit.findIndex((f) => f.id === "visitTime" || f.type === "time");
+    formats.visit.splice(at >= 0 ? at + 1 : formats.visit.length, 0, ...["specFrom", "specTo"].map((id) => clone(FORMATS.visit.fields.find((f) => f.id === id))));
+  }
   if (key === "visit") { // 業種は「飲食店・美容院…」から選ぶ形に
     const c = formats.visit.find((f) => f.id === "category" || /^業種$/.test(f.label || ""));
     if (c) { c.type = "select"; c.options = [...INDUSTRIES]; }
@@ -1173,7 +1179,7 @@ function fieldInput(f, value = "") {
       </div>`;
     case "date": return `<input type="date" ${attrs} value="${esc(value)}">`;
     case "datetime": return `<input type="datetime-local" ${attrs} value="${esc(value)}">`;
-    case "time": {
+    case "time": case "timespec": { // timespec：店が指定した時間帯（何時から・何時まで）。訪問予定時刻（type "time"）とは別の項目
       // 時刻はアラームのように回して選ぶ（10分刻み）。値は並び替えのため "09:30" の形で保存
       const cur = snap10(value);
       return `<span class="time-field"><input type="hidden" ${attrs} value="${esc(cur)}"><button type="button" class="time-btn${cur ? "" : " empty-val"}" data-timepick="${esc(f.label || "時間を選ぶ")}">${cur ? esc(fmtHour(cur)) : "時間を選ぶ"}</button></span>`;
@@ -1737,7 +1743,8 @@ function renderVisitRows() {
   if (editingVisitId && !visitRows.length) visitRows = [{}];
   const linkFields = formats.visit.filter((f) => f.type === "maps");
   const timeFields = formats.visit.filter((f) => f.type === "time"); // 訪問予定時刻は見える場所に出す
-  const otherFields = formats.visit.filter((f) => f.type !== "maps" && f.type !== "time");
+  const specFields = formats.visit.filter((f) => f.type === "timespec"); // 時間指定（何時から・何時まで）
+  const otherFields = formats.visit.filter((f) => f.type !== "maps" && f.type !== "time" && f.type !== "timespec");
   $("#visitRows").innerHTML = visitRows.length ? visitRows.map((vals, idx) => `
     <div class="row-card" data-row="${idx}">
       <div class="row-card-head">
@@ -1746,6 +1753,7 @@ function renderVisitRows() {
       </div>
       ${fieldsHtml(linkFields, vals)}
       ${timeFields.length ? `<div class="row-when">${fieldsHtml(timeFields, vals)}</div>` : ""}
+      ${specFields.length ? `<div class="row-when row-spec"><p class="hint">時間指定（店から「何時から何時まで」と言われたとき）</p>${fieldsHtml(specFields, vals)}</div>` : ""}
       <div class="dup-alert hidden"></div>
       ${editingVisitId ? demoUrlBoxHtml(vals) : ""}
       <div class="row-summary"></div>
@@ -2263,6 +2271,12 @@ $("#visitSort").addEventListener("change", renderVisitList);
 
 const caseNum = (v) => caseSeq(v.caseNo);
 const timeOf = (v) => (v.items || []).find((i) => i.type === "time")?.value || "99:99";
+/* 時間指定：店が決めた「何時から何時まで」。片方だけでもよい。key は開始が早い順に並べる値（開始が無ければ終了） */
+const specOf = (v) => {
+  const f = (v.items || []).find((i) => i.id === "specFrom")?.value || "", t = (v.items || []).find((i) => i.id === "specTo")?.value || "";
+  return f || t ? { from: f, to: t, key: f || t } : null;
+};
+const specText = (v) => { const s = specOf(v); return s ? (s.from && s.to ? `${fmtHour(s.from)}〜${fmtHour(s.to)}` : s.from ? `${fmtHour(s.from)}から` : `${fmtHour(s.to)}まで`) : ""; };
 const textOf = (v, id) => (v.items || []).find((i) => i.id === id)?.value || "";
 /* メモ（入力の「メモ」欄）をカードに出す。長いときは3行で切り、タップで全文。空なら何も出さない */
 const memoHtml = (v) => { const m = textOf(v, "memo").trim(); return m ? `<div class="card-memo" data-memo-toggle title="タップで全文">${ic("info")}<span>${esc(m)}</span></div>` : ""; };
@@ -2530,7 +2544,8 @@ function renderVisitList() {
     const hoursTxt = textOf(v, "hours");
     const when = [
       !grouped && v.visitDate ? `<span class="vdate">${ic("calendar")}${esc(fmtDateJa(v.visitDate))}</span>` : "",
-      timeSelectHtml(v, time)
+      timeSelectHtml(v, time),
+      specText(v) ? `<span class="vdate spec">${ic("clock")}時間指定 ${esc(specText(v))}</span>` : ""
     ].filter(Boolean).join(" ");
     const tags = [["都道府県", pp.prefecture], ["市", pp.city], ["区", pp.ward]]
       .filter(([, val]) => val)
@@ -2538,7 +2553,7 @@ function renderVisitList() {
       (cat ? `<span class="tag cat" title="業種">${ic("tag")}${esc(cat)}</span>` : `<span class="tag none" title="業種">${ic("tag")}業種：未取得</span>${canModify(v) ? `<button class="btn small" type="button" data-fillcat="${esc(v.id)}">業種を自動入力</button>` : ""}`);
     const hoursHtml = hoursTxt ? `<p class="visit-hours">${ic("clock")}営業時間：${esc(hoursTxt.split("\n")[0])}${hoursTxt.includes("\n") ? ` <small>ほか（下の「店舗の詳細」に全部あります）</small>` : ""}</p>` : "";
     const moveBtns = sort === "manual" ? `<span class="move-btns"><button class="btn small" type="button" data-vmove="-1" data-id="${esc(v.id)}" title="上へ" aria-label="上へ">${ic("up")}</button><button class="btn small" type="button" data-vmove="1" data-id="${esc(v.id)}" title="下へ" aria-label="下へ">${ic("down")}</button></span>` : "";
-    const rest = items.filter((i, k) => k !== titleIdx && !subIds.includes(i.id) && i.id !== "demoUrl" && i.type !== "time");
+    const rest = items.filter((i, k) => k !== titleIdx && !subIds.includes(i.id) && i.id !== "demoUrl" && i.type !== "time" && i.type !== "timespec");
     const main = rest.filter((i) => ["personName", "phone", "maps", "memo"].includes(i.id) || i.type === "maps");
     const more = [...items.filter((i) => i.id === "hours" && i.value), ...rest.filter((i) => !main.includes(i))];
     const actions = canModify(v) ? `
@@ -3352,6 +3367,7 @@ const visitMapCtx = {
     esc, shopOf, placeOf, industryOf, personOf, mapsUrlOf,
     timeText: (v) => { const t = timeOf(v); return t === "99:99" ? "" : fmtHour(t); },
     addrText: (v) => textOf(v, "address"),
+    specOf, specText,
     memoHtml: (v) => memoHtml(v),
     addrQuery: (v) => textOf(v, "address") || [shopOf(v), placeOf(v)].filter(Boolean).join(" "),
     statusHtml: (v) => visitStatus(v).html,
