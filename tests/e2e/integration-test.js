@@ -30,6 +30,9 @@ export const signInWithRedirect = async () => {};
 export const sendEmailVerification = async () => {};
 export const sendPasswordResetEmail = async () => {};
 export const getFirestore = () => ({});
+export const initializeFirestore = () => ({});
+export const persistentLocalCache = () => ({});
+export const persistentMultipleTabManager = () => ({});
 export const doc = (...a) => {
   const p = pathOf(...a);
   return { path: p.split('/').length === 1 ? p + '/' + Math.random().toString(36).slice(2, 10) : p };

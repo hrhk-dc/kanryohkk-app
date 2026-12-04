@@ -4,7 +4,7 @@ import {
   signInWithRedirect, getRedirectResult, GoogleAuthProvider, signOut, sendEmailVerification, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, setDoc, collection, addDoc, updateDoc, deleteDoc, deleteField,
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, collection, addDoc, updateDoc, deleteDoc, deleteField,
   onSnapshot, query, orderBy, serverTimestamp, writeBatch, runTransaction, getDoc, getDocsFromServer, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
@@ -357,7 +357,13 @@ if (!configured) {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+// 端末にデータの控え（IndexedDB）を持つ：電波が悪くても前回の一覧が出る。保存は、つながった時に自動で送られる。使えない端末では今までどおり
+let db;
+try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+catch (e) { db = getFirestore(app); }
+// 電波が無くて保存の返事が来ない時は、一定時間で「端末に保存済み・つながると送信」として先へ進む（ボタンが押せないままにならない）
+const SAVE_WAIT_MS = 12000;
+const settleOrQueue = (p) => Promise.race([p.then(() => "ok"), new Promise((r) => setTimeout(() => r("queued"), SAVE_WAIT_MS))]);
 
 let currentUser = null;
 const formats = Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, clone(v.fields)]));
@@ -1352,8 +1358,9 @@ $("#reportForm").addEventListener("submit", async (e) => {
           updatedAt: serverTimestamp()
         });
       });
-      await batch.commit();
-      toast(targets.length > 1 ? `${targets.length}件の案件を保存しました` : "保存しました");
+      const st = await settleOrQueue(batch.commit());
+      if (st === "queued") toast("電波が弱いため、端末に保存しました。つながると自動で送られます");
+      else toast(targets.length > 1 ? `${targets.length}件の案件を保存しました` : "保存しました");
       store.del("report");
     }
     const back = reportReturnTab;
