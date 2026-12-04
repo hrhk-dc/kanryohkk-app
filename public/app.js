@@ -9,7 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { INDUSTRIES, classifyIndustry } from "./industry.js";
-import { openVisitMap, refreshVisitMap } from "./visit-map.js";
+import { openVisitMap, refreshVisitMap, geocodeAddress } from "./visit-map.js";
+import { applyStoreInfo, repinItems, carryMark, markText } from "./store-info.js";
 
 /* ---------- 設定 ---------- */
 const ADMIN_EMAIL = "hrhk@dc-hm.com";
@@ -74,6 +75,8 @@ const FORMATS = {
       { id: "category", label: "業種", type: "select", options: INDUSTRIES, required: false, auto: true },
       { id: "hours", label: "営業時間", type: "textarea", required: false, auto: true },
       { id: "address", label: "住所", type: "text", required: false, auto: true },
+      { id: "regularHoliday", label: "定休日", type: "text", required: false },
+      { id: "features", label: "特徴", type: "textarea", required: false },
       { id: "phone", label: "電話番号", type: "tel", required: false, auto: true },
       { id: "website", label: "ホームページ", type: "url", required: false, auto: true },
       { id: "personName", label: "担当者名", type: "text", required: false },
@@ -685,6 +688,7 @@ function setReports(all) {
 }
 function setVisits(all) {
   mlAllVisits = all.filter((v) => !isTrashed(v));
+  if (storeInfoWait && mlAllVisits.length) setTimeout(syncStoreInfo, 0);
   visits = mlAllVisits.filter((v) => !isLaterVisit(v) && !isNgVisit(v)); // 後で訪問（ml_later）・訪問NG（ml_ng）は完了報告の画面（予定・訪問リスト・集計）に出さない
   trashVisits = all.filter(isTrashed);
   renderTrash(); purgeExpiredTrash(); renderNg();
@@ -788,6 +792,13 @@ function normalizeFormat(key) {
   if (key === "visit" && !formats.visit.some((f) => f.id === "specFrom")) { // 時間指定（何時から・何時まで）：保存済みのフォーマットにも足す
     const at = formats.visit.findIndex((f) => f.id === "visitTime" || f.type === "time");
     formats.visit.splice(at >= 0 ? at + 1 : formats.visit.length, 0, ...["specFrom", "specTo"].map((id) => clone(FORMATS.visit.fields.find((f) => f.id === id))));
+  }
+  if (key === "visit") { // 店舗情報（定休日・特徴）：書き戻しの受け皿。保存済みのフォーマットにも、住所の次に足す
+    ["regularHoliday", "features"].forEach((id) => {
+      if (formats.visit.some((f) => f.id === id)) return;
+      const at = formats.visit.findIndex((f) => f.id === "address");
+      formats.visit.splice(at >= 0 ? at + 1 : formats.visit.length, 0, clone(FORMATS.visit.fields.find((f) => f.id === id)));
+    });
   }
   if (key === "visit") formats.visit.forEach((f) => { if (f.type === "time") f.required = false; }); // 訪問予定時刻は必須にしない（空でも保存できる。時刻なしの訪問は「時間未定」として扱う）
   if (key === "visit") { // 業種は「飲食店・美容院…」から選ぶ形に
@@ -1273,11 +1284,40 @@ document.addEventListener("click", (e) => {
 });
 
 function collectItems(container, fields) {
-  return fields.map((f) => ({
-    id: f.id, label: f.label, type: f.type,
-    value: (container.querySelector(`[data-field-id="${CSS.escape(f.id)}"]`)?.value || "").trim()
-  }));
+  return fields.map((f) => {
+    const el = container.querySelector(`[data-field-id="${CSS.escape(f.id)}"]`);
+    const value = (el?.value || "").trim();
+    const o = { id: f.id, label: f.label, type: f.type, value };
+    // 自動取得・要確認の印は引き継ぐ。人が値を変えたら「手入力」にする
+    if (el?.dataset.src) {
+      let pin; try { pin = el.dataset.pin ? JSON.parse(el.dataset.pin) : undefined; } catch { pin = undefined; }
+      Object.assign(o, carryMark({ value: el.dataset.orig || "", src: el.dataset.src, srcUrl: el.dataset.srcUrl, suggest: el.dataset.suggest, suggestUrl: el.dataset.suggestUrl, pin }, value));
+    }
+    return o;
+  });
 }
+/* 項目の印を、入力欄に覚えさせる（編集画面）。値が変わったら印の表示は消える */
+function setMarkDataset(el, it) {
+  if (!el || !it?.src) return;
+  el.dataset.src = it.src; el.dataset.orig = String(it.value || "").trim();
+  for (const k of ["srcUrl", "suggest", "suggestUrl"]) if (it[k]) el.dataset[k] = it[k];
+  if (it.pin) el.dataset.pin = JSON.stringify(it.pin);
+  const label = el.closest("label");
+  if (!label || !markText(it)) return;
+  const m = document.createElement("span");
+  m.className = `src-mark ${it.src}`; m.textContent = markText(it);
+  label.insertBefore(m, el);
+  if (it.src === "check" && it.suggest) {
+    const s = document.createElement("span");
+    s.className = "lookup-status src-suggest"; s.textContent = `調べた住所：${it.suggest}（違っていれば、このままで大丈夫です）`;
+    label.appendChild(s);
+  }
+}
+document.addEventListener("input", (e) => {
+  const el = e.target.closest("#visitRows [data-src]");
+  if (!el || el.value.trim() === el.dataset.orig) return;
+  el.closest("label")?.querySelectorAll(".src-mark, .src-suggest").forEach((n) => n.remove());
+});
 
 function validateItems(fields, items, prefix = "") {
   for (const f of fields) {
@@ -1308,7 +1348,15 @@ function valueHtml(i) {
   if (i.type === "datetime") return esc(i.value.replace("T", " "));
   if (i.type === "time") return esc(fmtHour(i.value));
   if (i.type === "date") return esc(fmtDateJa(i.value));
-  return esc(i.value);
+  return esc(i.value) + srcMarkHtml(i);
+}
+/* 自動取得・要確認の印（出典URLがあれば「出典」で開く） */
+function srcMarkHtml(i) {
+  const t = markText(i);
+  if (!t) return "";
+  const link = i.src === "auto" && i.srcUrl && /^https:\/\//.test(i.srcUrl) ? ` <a class="src-link" href="${esc(i.srcUrl)}" target="_blank" rel="noopener">出典</a>` : "";
+  const sug = i.src === "check" && i.suggest ? `<span class="src-suggest">調べた住所：${esc(i.suggest)}</span>` : "";
+  return ` <span class="src-mark ${esc(i.src)}">${t}</span>${link}${sug}`;
 }
 
 const itemsDl = (items) => {
@@ -1781,6 +1829,7 @@ function renderVisitRows() {
     </div>`).join("") : `<p class="rows-empty">リンクを貼ると、ここにカードができます</p>`;
   document.querySelectorAll("#visitRows .row-card").forEach((r, i) => {
     if (visitRows[i] && visitRows[i].__guess) Object.entries(visitRows[i].__guess).forEach(([id, key]) => setFieldGuess(r, id, true, key));
+    if (visitRows[i] && visitRows[i].__marks) Object.entries(visitRows[i].__marks).forEach(([id, it]) => setMarkDataset(r.querySelector(`[data-field-id="${CSS.escape(id)}"]`), it));
     updateRowSummary(r);
   });
   $("#addVisitRow").classList.toggle("hidden", !!editingVisitId);
@@ -1908,6 +1957,7 @@ function applyLookup(row, info, overwrite = false) {
     }
     if (key && val && (overwrite || !el.value)) {
       el.value = val; n++;
+      if (key === "address") { el.dataset.src = "auto"; el.dataset.orig = val; delete el.dataset.srcUrl; delete el.dataset.pin; } // マップから読み取った住所は「自動取得」（後で調べた正しい住所に置き換えてよい）
       // 店名・住所・業種は、推定や補完で入れたとき（サーバーが xxxGuess:true を返す）、画面で分かるようにする。入れなかった項目は印を外す
       if (GUESS_KEYS[key]) setFieldGuess(row, id, !!info[key + "Guess"], key);
     }
@@ -2643,7 +2693,7 @@ function editVisitFrom(v) {
 function beginVisitEdit(v) {
   editingVisitId = v.id;
   editingLater = isLaterVisit(v);
-  visitRows = [toValues(v.items)];
+  visitRows = [Object.assign(toValues(v.items), { __marks: Object.fromEntries((v.items || []).filter((i) => i.src).map((i) => [i.id, i])) })];
   $("#visitDate").value = v.visitDate || defaultVisitDate();
   $("#visitFormTitle").textContent = editingLater ? "後日訪問の訪問先を編集" : "訪問先を編集";
   $("#saveVisits").textContent = editingLater ? "訪問日を決めて保存" : "更新する";
@@ -4083,7 +4133,32 @@ async function loadDemoUrls() {
       if (JSON.stringify(demoUrls) !== before) { applyDemoUrls(); renderList(); renderVisitList(); renderAllExtras(); }
     }
   } catch { /* 取得できなくてもアプリは使える */ }
+  syncStoreInfo();
   demoTimer = setTimeout(loadDemoUrls, 5 * 60 * 1000); // 5分ごとに確認
+}
+/* 店舗情報の書き戻し：デモ作成中に調べた営業時間・定休日・住所・特徴を、受け口（/api/demo-store-info）から取り込み、訪問の項目に反映する。
+   反映の規則は store-info.js。反映したら受け口に「反映済み」と知らせる（二度取り込まない）。住所が変わったら、その住所からピンの位置を立て直す */
+let storeSyncing = false, storeInfoWait = false;
+async function syncStoreInfo() {
+  if (storeSyncing || !currentUser || !dataLoaded) return;
+  storeSyncing = true; storeInfoWait = false;
+  try {
+    const t = await currentUser.getIdToken();
+    const auth = { "Content-Type": "application/json", Authorization: `Bearer ${t}` };
+    const r = await fetch("/api/demo-store-info", { headers: auth, cache: "no-store" });
+    if (!r.ok) return;
+    const got = (await r.json()).items || {};
+    for (const [caseNo, p] of Object.entries(got)) {
+      const v = mlAllVisits.find((x) => String(x.caseNo || "").toUpperCase() === caseNo); // 後日訪問・訪問NGの案件にも反映する
+      if (!v) { storeInfoWait = true; continue; } // 訪問が読み込まれるまでは未反映のまま預けておく（読み込まれたらもう一度試す）
+      const res = applyStoreInfo(v.items, p);
+      let items = res.items;
+      if (res.repinAddress) items = await repinItems(items, res.repinAddress, (a) => geocodeAddress(a, placeOf(v)));
+      if (res.changed) await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+      await fetch("/api/demo-store-info", { method: "POST", headers: auth, body: JSON.stringify({ caseNo, applied: true, at: p.at }) });
+    }
+  } catch (e) { console.warn("店舗情報の反映に失敗しました", e); }
+  finally { storeSyncing = false; }
 }
 let lastDemoPoll = 0;   // #16：前面に戻るたびに全件を読み直さない（最短1分）
 document.addEventListener("visibilitychange", () => {

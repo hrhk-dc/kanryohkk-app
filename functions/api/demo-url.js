@@ -59,7 +59,7 @@ export async function onRequestGet({ request, env }) {
     let cursor;
     do {
       const page = await env.DEMO_URLS.list({ cursor });
-      await Promise.all(page.keys.filter(({ name }) => !/^(queue|sent|hearing):/.test(name)).map(async ({ name }) => {
+      await Promise.all(page.keys.filter(({ name }) => !/^(queue|sent|hearing|storeinfo):/.test(name)).map(async ({ name }) => {
         const v = await env.DEMO_URLS.get(name, "json");
         if (v?.url) items[name] = v;
       }));

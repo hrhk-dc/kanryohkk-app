@@ -2403,3 +2403,9 @@ body.nav-hidden .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 .visit-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .visit-bar .btn { flex: none; width: 100%; min-width: 0; padding-left: 8px; padding-right: 8px; }
 .visit-bar #cancelVisitEdit { grid-column: 1 / -1; }
+
+/* 店舗情報の印（自動取得・要確認）：白の透明度のピル。色は使い分けない（要確認だけ少し明るく縁を付ける） */
+.src-mark { display: inline-block; margin: 0 6px 0 2px; padding: 1px 9px; border-radius: 999px; font-size: 11px; line-height: 1.6; background: var(--tile); color: var(--sub); border: 1px solid var(--line); vertical-align: middle; }
+.src-mark.check { color: var(--text); background: var(--tile-hi); border-color: rgba(255, 255, 255, .28); }
+.src-link { font-size: 11px; color: var(--sub); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .3); }
+.src-suggest { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }

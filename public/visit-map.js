@@ -9,6 +9,7 @@
 //           一度わかった位置は、この端末に覚えておく。
 import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl, oneFingerZoom } from "./visit-route.js";
 import { geocodeJpAddress, withArea, sameMuni } from "./jp-geocode.js";
+import { pinOfItems } from "./store-info.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -144,6 +145,8 @@ const missMemo = new Map(); // この起動のあいだ、見つからなかっ�
 
 /** 訪問の位置を調べる。すぐ分かるもの（長いリンク・覚えている位置）は同期で返す */
 function knownPos(v, h) {
+  const w = pinOfItems(v.items); // 書き戻した住所から求めたピン（住所を人が直すまで）
+  if (w) return { ...w, level: "addr", approx: false };
   const url = h.mapsUrlOf(v);
   if (url) {
     const c = coordsFromMapsUrl(url);
@@ -155,6 +158,9 @@ function knownPos(v, h) {
   // 番地まで分からなかった（おおよその）位置は、1時間たったら調べ直す
   return hit.level === "addr" || Date.now() - (hit.t || 0) < 3600e3 ? hit : null;
 }
+/** 書き戻した住所から、無料の地図検索（国土地理院→OpenStreetMap）で位置を求める。{ lat, lng, level } か null */
+export async function geocodeAddress(addr, area = "") { return geoQ(() => lookupAddr(addr, area)); }
+
 const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || null;
 
 /**
@@ -162,6 +168,8 @@ const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || null;
  * why：noaddr＝住所もリンクも無い / rough＝市町村までしか分からない / notfound＝見つからない / error＝通信の失敗
  */
 function findPos(v, h) {
+  const w = pinOfItems(v.items);
+  if (w) return Promise.resolve({ pos: { ...w, level: "addr", approx: false } });
   const key = posKey(v, h);
   if (!key) return Promise.resolve({ why: "noaddr" });
   if (missMemo.has(key)) return Promise.resolve(missMemo.get(key));
