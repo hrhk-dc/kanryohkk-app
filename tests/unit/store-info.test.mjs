@@ -63,7 +63,7 @@ test("住所：空欄なら入れる・自動取得なら置き換える（ピ�
 test("住所：手入力・印なしで食い違えば、元の値を残して「要確認」", () => {
   const p = sanitizePayload(base);
   for (const src of ["manual", undefined]) {
-    const r = applyStoreInfo([{ id: "address", value: "東京都渋谷区道玄坂1-5", ...(src ? { src } : {}) }], p);
+    const r = applyStoreInfo([{ id: "address", value: "東京都渋谷区道玄坂1-5", ...(src ? { src } : {}) }], p); // 番地まである住所は手入力として守る
     const a = r.items.find((i) => i.id === "address");
     assert.equal(a.value, "東京都渋谷区道玄坂1-5"); assert.equal(a.src, "check"); assert.equal(a.suggest, p.fields.address); assert.equal(markText(a), "要確認"); assert.equal(r.repinAddress, "");
   }
@@ -103,4 +103,18 @@ test("ピン：書き戻した住所から正しい位置に立つ（国土地�
   // 番地まで分からない（市の真ん中）ならピンを付けない／検索に失敗しても落ちない
   assert.equal(pinOfItems(await repinItems(r.items, addr, async () => ({ lat: 35.68, lng: 139.76, level: "city" }))), null);
   assert.equal(pinOfItems(await repinItems(r.items, addr, async () => { throw new Error("x"); })), null);
+});
+
+test("案2：印のない大まかな住所（番地なし）は置き換え、元の値を出典つきで残す", () => {
+  const p = sanitizePayload(base);
+  for (const cur of ["東京都渋谷区", "東京都渋谷区道玄坂", "〒150-0043 東京都渋谷区道玄坂2丁目"]) {
+    const r = applyStoreInfo([{ id: "address", value: cur }], p);
+    const a = r.items.find((i) => i.id === "address");
+    assert.equal(a.value, p.fields.address); assert.equal(a.src, "auto"); assert.equal(r.repinAddress, p.fields.address);
+    assert.deepEqual(a.prev, [{ value: cur, src: "unmarked" }]);
+  }
+  const r2 = applyStoreInfo([{ id: "address", value: "東京都渋谷区", src: "auto", srcUrl: "https://m.example/x" }], p);
+  assert.deepEqual(r2.items[0].prev, [{ value: "東京都渋谷区", src: "auto", srcUrl: "https://m.example/x" }]);
+  // 控えは、人が直しても残る
+  assert.deepEqual(carryMark({ value: "x", src: "auto", prev: [{ value: "旧", src: "unmarked" }] }, "y"), { src: "manual", prev: [{ value: "旧", src: "unmarked" }] });
 });

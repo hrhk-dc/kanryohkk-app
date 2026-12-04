@@ -1290,8 +1290,8 @@ function collectItems(container, fields) {
     const o = { id: f.id, label: f.label, type: f.type, value };
     // 自動取得・要確認の印は引き継ぐ。人が値を変えたら「手入力」にする
     if (el?.dataset.src) {
-      let pin; try { pin = el.dataset.pin ? JSON.parse(el.dataset.pin) : undefined; } catch { pin = undefined; }
-      Object.assign(o, carryMark({ value: el.dataset.orig || "", src: el.dataset.src, srcUrl: el.dataset.srcUrl, suggest: el.dataset.suggest, suggestUrl: el.dataset.suggestUrl, pin }, value));
+      let pin, prev; try { pin = el.dataset.pin ? JSON.parse(el.dataset.pin) : undefined; prev = el.dataset.prev ? JSON.parse(el.dataset.prev) : undefined; } catch { /* 読めない控えは捨てる */ }
+      Object.assign(o, carryMark({ value: el.dataset.orig || "", src: el.dataset.src, srcUrl: el.dataset.srcUrl, suggest: el.dataset.suggest, suggestUrl: el.dataset.suggestUrl, pin, prev }, value));
     }
     return o;
   });
@@ -1302,6 +1302,7 @@ function setMarkDataset(el, it) {
   el.dataset.src = it.src; el.dataset.orig = String(it.value || "").trim();
   for (const k of ["srcUrl", "suggest", "suggestUrl"]) if (it[k]) el.dataset[k] = it[k];
   if (it.pin) el.dataset.pin = JSON.stringify(it.pin);
+  if (it.prev) el.dataset.prev = JSON.stringify(it.prev);
   const label = el.closest("label");
   if (!label || !markText(it)) return;
   const m = document.createElement("span");
@@ -1356,7 +1357,8 @@ function srcMarkHtml(i) {
   if (!t) return "";
   const link = i.src === "auto" && i.srcUrl && /^https:\/\//.test(i.srcUrl) ? ` <a class="src-link" href="${esc(i.srcUrl)}" target="_blank" rel="noopener">出典</a>` : "";
   const sug = i.src === "check" && i.suggest ? `<span class="src-suggest">調べた住所：${esc(i.suggest)}</span>` : "";
-  return ` <span class="src-mark ${esc(i.src)}">${t}</span>${link}${sug}`;
+  const prev = i.id === "address" && Array.isArray(i.prev) && i.prev.length ? `<span class="src-suggest">置き換える前の住所：${esc(i.prev[i.prev.length - 1].value)}</span>` : "";
+  return ` <span class="src-mark ${esc(i.src)}">${t}</span>${link}${sug}${prev}`;
 }
 
 const itemsDl = (items) => {
