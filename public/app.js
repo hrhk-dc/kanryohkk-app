@@ -353,6 +353,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController || reloaded) return;
     reloaded = true;
+    try { sessionStorage.setItem("dcReopenTab", curTabName); if (typeof pull !== "undefined" && pull.busy) sessionStorage.setItem("dcReopenToast", "1"); } catch { /* 覚えられなくても続ける */ } // 切り替えの再読み込み後も、いま開いているタブに戻す（ホームへ飛ばさない）
     location.reload();
   });
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").then((reg) => reg.update()).catch(() => {}));
@@ -4970,4 +4971,7 @@ function makerApplyCase() {
 }
 
 /* ---------- 他アプリから戻る時のタブ指定 ---------- */
+{ let rt = ""; try { rt = sessionStorage.getItem("dcReopenTab") || ""; sessionStorage.removeItem("dcReopenTab"); } catch { /* なし */ }
+  if (rt && rt !== "home" && document.getElementById("tab-" + rt)) showTab(rt);
+  try { if (sessionStorage.getItem("dcReopenToast")) { sessionStorage.removeItem("dcReopenToast"); toast("更新しました"); } } catch { /* なし */ } } // 新しい版への自動切り替えで再読み込みした時に、直前のタブへ戻す
 { const ot = localStorage.getItem("dcOpenTab"); if (ot) { localStorage.removeItem("dcOpenTab"); if (document.getElementById("tab-" + ot)) showTab(ot); } }
