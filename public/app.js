@@ -4467,9 +4467,16 @@ window.dcVisitBridge = {
     if (nz === pdfZoom) return;
     pendingScroll = { x: scroll.scrollWidth ? scroll.scrollLeft / scroll.scrollWidth : 0, y: scroll.scrollHeight ? scroll.scrollTop / scroll.scrollHeight : 0 };
     pdfZoom = nz;
-    if (lastPdf) renderPdf(lastPdf.url, lastPdf.altUrl);
+    if (lastPdf) applyPdfZoom(); // 読み直さず、表示の拡大率だけを変える（「読み込み中」は出ない）
     else applyImgZoom();
   });
+  function applyPdfZoom() {
+    if (!pdfWrap) return;
+    pdfWrap.style.width = (pdfZoom * 100) + "%";
+    if (pendingScrollAbs) { scroll.scrollLeft = pendingScrollAbs.left; scroll.scrollTop = pendingScrollAbs.top; pendingScrollAbs = null; pendingScroll = null; }
+    else if (pendingScroll) { scroll.scrollLeft = pendingScroll.x * scroll.scrollWidth; scroll.scrollTop = pendingScroll.y * scroll.scrollHeight; pendingScroll = null; }
+    setZoomUi();
+  }
   function applyImgZoom() {
     if (!lastImg) return;
     lastImg.style.width = (pdfZoom * 100) + "%";
@@ -4504,7 +4511,7 @@ window.dcVisitBridge = {
       const ratio = p.nz / p.z0;
       pendingScrollAbs = { left: p.ox * ratio - p.vx, top: p.oy * ratio - p.vy };
       pdfZoom = Math.round(p.nz * 20) / 20;
-      if (lastPdf) renderPdf(lastPdf.url, lastPdf.altUrl);
+      if (lastPdf) applyPdfZoom();
       else applyImgZoom();
     }
   };
@@ -4542,6 +4549,7 @@ window.dcVisitBridge = {
     showTab(window.dcPrevScreen()); // 白い画面のまま残さず、開く直前の画面へ（履歴が無ければホーム）
   });
   function showFrame(src) { scroll.classList.add("hidden"); scroll.innerHTML = ""; setFrameUrl(src); frame.classList.remove("hidden"); setLoading(false); }
+  const PDF_RENDER_ZOOM = 2;
   async function renderPdf(url, altUrl) {
     lastPdf = { url, altUrl }; setZoomUi();
     frame.classList.add("hidden"); setFrameUrl("about:blank");
@@ -4564,7 +4572,8 @@ window.dcVisitBridge = {
       wrap.style.width = (pdfZoom * 100) + "%";
       scroll.appendChild(wrap);
       pdfWrap = wrap;
-      const W = (scroll.clientWidth || window.innerWidth) * pdfZoom;
+      // 描く解像度は、拡大率に関係なく一定（画面幅の2倍）。拡大・縮小は、描いたものの表示の大きさを変えるだけ（読み直さない）
+      const W = (scroll.clientWidth || window.innerWidth) * PDF_RENDER_ZOOM;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const STRIP = 1400;
       for (let i = 1; i <= pdf.numPages; i++) {
@@ -4581,7 +4590,7 @@ window.dcVisitBridge = {
           cv.className = "doc-page" + (k > 0 ? " cont" : "");
           cv.width = Math.floor(vpFull.width);
           cv.height = Math.floor(hCss * dpr);
-          cv.style.height = hCss + "px";
+          cv.style.height = "auto"; // 幅（表示の拡大率）に合わせて高さも自動で変わる
           wrap.appendChild(cv);
           const ctx = cv.getContext("2d");
           await page.render({ canvasContext: ctx, viewport: vpFull, transform: [1, 0, 0, 1, 0, -Math.floor(topCss * dpr)] }).promise;
