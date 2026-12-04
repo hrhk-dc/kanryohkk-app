@@ -2366,12 +2366,20 @@ button.home-bar-cell:active { transform: scale(.97); }
 #visitDaySeg .seg-btn { font-size: 14px; padding: 9px 6px; }
 #mapViewBtn { min-height: 40px; }
 
-/* 訪問の入力・編集フォームのボタン列：スクロールしても画面の下側（下のナビの上）に常に出る */
+/* 訪問の入力・編集フォームのボタン列：画面の一番下（下のナビのすぐ上）に吸着。下のナビが隠れたら、ゆっくり下へ滑る。
+   フォームの末尾には同じ高さの余白を入れるので、最後までスクロールしても入力欄を隠さない */
 .visit-bar {
-  position: sticky; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 20;
-  margin: 14px -4px 0; padding: 10px;
+  position: fixed; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 25;
+  max-width: 736px; margin: 0 auto; padding: 10px;
   background: rgba(11, 13, 18, .78); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, .1); border-radius: 26px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  transition: bottom .55s cubic-bezier(.22, .8, .3, 1);
 }
+body:has(.tabs.hide) .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 .visit-bar .btn { flex: 1 1 auto; }
+.visit-bar-spacer { height: 84px; }
+@media (prefers-reduced-motion: reduce) { .visit-bar { transition: none; } }
+#visitForm { animation-fill-mode: backwards; } /* 終わった後に transform を残さない（残ると、中の固定バーが画面ではなくフォームを基準にしてしまう） */
+.visit-bar.bar-off { transform: translateY(170%); opacity: 0; pointer-events: none; }
+.visit-bar { transition: bottom .55s cubic-bezier(.22, .8, .3, 1), transform .5s cubic-bezier(.22, .8, .3, 1), opacity .4s ease; }

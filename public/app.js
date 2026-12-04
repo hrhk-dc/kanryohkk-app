@@ -1854,6 +1854,11 @@ function resetVisitForm() {
   renderVisitRows();
 }
 
+// ボタンバーは、入力フォームが画面に見えている間だけ出す（フォームを過ぎて下の一覧を見ている時は、下へ滑って隠れる）
+if ("IntersectionObserver" in window) {
+  const bar = $("#visitForm .visit-bar");
+  new IntersectionObserver((es) => { const on = es[es.length - 1].isIntersecting; bar?.classList.toggle("bar-off", !on); }, { threshold: 0 }).observe($("#visitForm"));
+}
 $("#cancelVisitEdit").addEventListener("click", () => { const back = visitReturnTab; resetVisitForm(); if (back) showTab(back); });
 
 /* ---------- Googleマップのリンクから店舗情報を読み取る ---------- */
