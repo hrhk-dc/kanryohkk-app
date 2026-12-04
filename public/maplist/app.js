@@ -307,7 +307,32 @@
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.name, s.address].filter(Boolean).join(' '))}`;
   };
   // 住所の表示：取れなかった店は空欄にせず、取れていないと分かる文にする
-  const addrText = (s) => (has(s.address) ? s.address : '住所は未登録（地図で確認）');
+  // 座標のある店は、座標から住所（都道府県＋市区町村＋町名）を求めて入れる。座標が無い店だけ「未登録」
+  const addrTried = new Set(), addrFail = new Set();
+  const addrText = (s) => (has(s.address) ? s.address
+    : hasPos(s) ? (addrFail.has(s.id) ? '住所を取得できませんでした（地図で確認）' : '住所を取得しています…')
+    : '住所は未登録（地図で確認）');
+  let addrBusy = false;
+  async function fillAddresses() {
+    if (addrBusy) return;
+    addrBusy = true;
+    try {
+      const todo = [
+        ...[...state.visit, ...state.later].map((it) => ({ shop: it.shop, kind: 'visit' })),
+        ...state.pool.map((s) => ({ shop: s, kind: 'pool' })),
+      ].filter((t) => !has(t.shop.address) && hasPos(t.shop) && !addrTried.has(t.shop.id)).slice(0, 12);
+      for (const t of todo) {
+        addrTried.add(t.shop.id);
+        let a = null;
+        try { a = await D.addressOf({ lat: t.shop.lat, lng: t.shop.lng }); } catch (e) { a = null; }
+        if (!a) { addrFail.add(t.shop.id); continue; }
+        if (t.kind === 'visit') { try { await D.visits.setAddress(t.shop.id, a); } catch (e) { addrFail.add(t.shop.id); } }   // 保存（開くたびに取り直さない）
+        else { const i = state.pool.findIndex((x) => x.id === t.shop.id); if (i >= 0) state.pool[i] = { ...state.pool[i], address: a }; }
+        renderSoon();
+        await new Promise((r) => setTimeout(r, 1100));   // OpenStreetMap は1秒に1回まで
+      }
+    } finally { addrBusy = false; }
+  }
   const HOURS_UNCONFIRMED = '営業時間は未確認（Googleマップで確認）';
   const fmtDist = (m) => (m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`);
   // 営業時間のデータが無い店は「不明」として、営業中のフィルタで落とさない（定休日とは区別する）
@@ -870,7 +895,7 @@
   let renderTimer = null;
   const renderSoon = () => {
     if (renderTimer) return;
-    renderTimer = setTimeout(() => { renderTimer = null; saveUiSoon(); if (root.querySelector('#pSummary')) renderProposal(); }, 200);
+    renderTimer = setTimeout(() => { renderTimer = null; saveUiSoon(); if (root.querySelector('#pSummary')) renderProposal(); fillAddresses(); }, 200);
   };
   async function beginVerify(raw, center) {
     const sid = state.searchId;
@@ -1050,6 +1075,7 @@
   function syncVisits() {
     state.visit = D.visits.list();
     state.later = D.visits.laterList();
+    setTimeout(fillAddresses, 0);   // 住所が空で座標がある店の住所を、座標から入れる
   }
 
   function addVisit(id) {

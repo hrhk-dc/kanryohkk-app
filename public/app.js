@@ -4527,6 +4527,22 @@ window.dcVisitBridge = {
     await updateDoc(doc(db, "visits", v.id), { visitDate: next, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
   },
 
+  // 住所を入れる（座標から求めた住所。「住所」の項目と、マップリストの店情報の中の住所の両方）。空のときだけ入れ、入っている住所は変えない
+  async setAddress(id, address) {
+    const v = bridgeDoc(id);
+    if (!v || !address) return;
+    const cur = (v.items || []).find((i) => i.id === "address");
+    if (cur && String(cur.value || "").trim()) return;
+    let found = false;
+    const items = (v.items || []).map((i) => {
+      if (i.id === "address") { found = true; return { ...i, value: address }; }
+      if (i.id === "ml_shop") { try { const s = JSON.parse(i.value); if (!String(s.address || "").trim()) return { ...i, value: JSON.stringify({ ...s, address }) }; } catch (e) { /* 壊れていたらそのまま */ } }
+      return i;
+    });
+    if (!found) items.push({ id: "address", label: "住所", type: "text", value: address });
+    await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+  },
+
   // 訪問リストから外す（ゴミ箱に7日間残り、その間は元に戻せる）
   async remove(id) {
     const v = bridgeDoc(id);

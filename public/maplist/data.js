@@ -232,6 +232,15 @@
       return { shops: kept, hasMore: j.hasMore === true };
     },
 
+    // 座標 → 住所（都道府県＋市区町村＋町名。取れるなら町丁目まで）。無料の仕組み（OpenStreetMap／国土地理院）。取れなければ null
+    async addressOf({ lat, lng }) {
+      try {
+        const r = await fetch('/api/maps-info?quick=1&url=' + encodeURIComponent(`https://www.google.com/maps?q=${lat},${lng}`));
+        const j = await r.json();
+        return j && j.ok && j.address ? j.address : null;
+      } catch (e) { return null; }
+    },
+
     // 住所・町名 → 座標（範囲も返す）。見つからなければ null
     async geocode(address) {
       const j = await api('/api/ml-geocode', { q: address });
@@ -303,6 +312,7 @@
       add: (shop, visitDate) => window.dcVisitBridge.add(shop, visitDate),
       setLater: (id, on) => window.dcVisitBridge.setLater(id, on),
       setDate: (id, visitDate) => window.dcVisitBridge.setDate(id, visitDate),
+      setAddress: (id, address) => window.dcVisitBridge.setAddress(id, address),
       remove: (id) => window.dcVisitBridge.remove(id),
     },
     onVisitsChange: (cb) => window.addEventListener('dc-visits-changed', cb),
