@@ -2151,8 +2151,17 @@ $("#saveLater").addEventListener("click", () => {
   visitSaveLater = true;
   $("#visitForm").dispatchEvent(new Event("submit", { cancelable: true }));
 });
+let visitSubmitting = false;
 $("#visitForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  // 押した瞬間に無効化して、連打・二重送信で二重に保存されないようにする（処理が終わったら戻す）
+  if (visitSubmitting) { visitSaveLater = false; return; }
+  visitSubmitting = true;
+  $("#saveVisits").disabled = true; $("#saveLater").disabled = true;
+  try { await submitVisitForm(); }
+  finally { visitSubmitting = false; $("#saveVisits").disabled = false; $("#saveLater").disabled = false; }
+});
+async function submitVisitForm() {
   const later = visitSaveLater;
   visitSaveLater = false;
   const errEl = $("#visitError");
@@ -2257,7 +2266,7 @@ $("#visitForm").addEventListener("submit", async (e) => {
   } finally {
     $("#saveVisits").disabled = false; $("#saveLater").disabled = false;
   }
-});
+}
 
 /* ---------- 翌日訪問リスト：一覧 ---------- */
 // 訪問日の選び：すべての日付・日付を選ぶ（カレンダー）・今日・明日。選んでいる日付は「日付を選ぶ」の文字に出す（例：11/30）
@@ -3954,6 +3963,11 @@ $("#copyClaudeBatch").addEventListener("click", () => {
 });
 
 /* ---------- まとめて再描画 ---------- */
+// 画面に戻ってきた時は、いま見ているタブの一覧を必ず描き直す（古い表示が残って、同じ訪問が今日と明日の両方に見えるのを防ぐ）
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  try { renderLists(); renderAllExtras(); } catch { /* 描き直せなくても、そのまま使える */ }
+});
 function renderAllExtras() {
   if (!$("#tab-home").classList.contains("hidden")) renderHome();
   if (!$("#tab-today").classList.contains("hidden")) renderToday();
