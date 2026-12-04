@@ -187,5 +187,6 @@
     cur.wrap.remove();
     root.host.classList.remove('mapfull-open');
     cur = null;
+    emit('ml:close', API.circle);
   }
 })();

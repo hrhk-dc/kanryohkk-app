@@ -461,11 +461,15 @@
   function renderArea() {
     const a = state.area;
     $('#s-area').innerHTML = `
-      <div class="seg two">
+      <div class="seg three">
         <button class="${a.mode === 'address' ? 'on' : ''}" data-act="area-mode" data-v="address">住所・町名</button>
         <button class="${a.mode === 'gps' ? 'on' : ''}" data-act="area-mode" data-v="gps">現在地</button>
+        <button class="${a.mode === 'map' ? 'on' : ''}" data-act="area-mode" data-v="map">地図で探す</button>
       </div>
-      ${a.mode === 'address'
+      ${a.mode === 'map'
+        ? `<button class="btn wide" data-act="map-draw">${ic('map')}地図を開いて円を描く</button>
+           <p class="hint">地図を指でなぞって円を描くと、その円の中から探します。</p>`
+        : a.mode === 'address'
         ? `<label class="field"><span class="sr">住所・町名</span><input id="addr" type="text" placeholder="例：〇〇区〇〇" value="${esc(a.address)}" autocomplete="off"></label>`
         : `<button class="btn wide" data-act="gps">${ic('gps')}${a.lat == null ? '現在地を取得する' : '現在地を取得済み（取り直す）'}</button>
            ${a.lat == null ? '<p class="hint">位置情報を許可すると、今いる場所の周りから探します。</p>' : hereHTML(a)}`}`;
@@ -768,6 +772,21 @@
     showScreen();
   }
 
+  // 「地図で探す」「地図から探す」：全画面の地図で円を描く（描画は draw-map.js、検索は searchCircle）。円を描かずに閉じたら、エリア選択を元の選びに戻す
+  async function openDrawMap() {
+    if (!window.MLDrawMap) {
+      await new Promise((res) => { const s = document.createElement('script'); s.src = '/maplist/draw-map.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); });
+    }
+    if (!window.MLDrawMap) return toast('地図を読み込めませんでした');
+    if (!state.areaMapWired) {
+      state.areaMapWired = true;
+      root.host.addEventListener('ml:close', (e) => {
+        if (!e.detail && state.area.mode === 'map' && curScreen === 'search') { state.area.mode = state.area.prevMode || 'address'; renderArea(); }
+      });
+    }
+    window.MLDrawMap.open({ center: state.area.lat != null ? { lat: state.area.lat, lng: state.area.lng } : (state.userPos || null), onCircle: searchCircle });
+  }
+
   // ---------- 検索の実行 ----------
   // 検索の条件（件数は持たない。提案は取れている候補（1ページ目20件＋追加ぶん）から作る）
   function searchKey() {
@@ -784,6 +803,7 @@
 
   async function runSearch() {
     const a = state.area;
+    if (a.mode === 'map') return openDrawMap();   // 地図で探す：地図で円を描いて探す
     let center, viewport = null;
     const key = searchKey();
     // 同じ条件・同じ日なら、検索せず、保存してある候補から作る（再検索の回数を減らす）
@@ -1368,7 +1388,11 @@
   const ACT = {
     login: () => login(),
     logout: () => logout(),
-    'area-mode': (el) => { state.area.mode = el.dataset.v; renderArea(); },
+    'area-mode': (el) => {
+      const v = el.dataset.v;
+      if (v === 'map') { state.area.prevMode = state.area.mode === 'map' ? (state.area.prevMode || 'address') : state.area.mode; state.area.mode = 'map'; renderArea(); openDrawMap(); return; }
+      state.area.mode = v; renderArea();
+    },
     gps: () => locate(() => renderArea()),
     radius: (el) => { state.radius = el.dataset.v; renderRadius(); },
     'search-date': (el) => { state.date = el.dataset.date; CAL_OPEN.search = false; renderDate(); }, // 選んだら閉じる
@@ -1391,14 +1415,7 @@
     // 「地図で見る」はルート順、「一覧で見る」はおすすめ順が初めの並び（並べ替えのボタンで変えられる）
     'p-view': (el) => { state.pView = el.dataset.v; state.pSort = state.pView === 'map' ? 'route' : 'rec'; saveUiSoon(); renderProposal(); },
     'map-full': () => openFullMap(),
-    // 「地図から探す」：全画面の地図で円を描く（描画は draw-map.js。円の中心・半径は window.MLDrawMap.circle と 'ml:circle' で渡す）
-    'map-draw': async () => {
-      if (!window.MLDrawMap) {
-        await new Promise((res) => { const s = document.createElement('script'); s.src = '/maplist/draw-map.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); });
-      }
-      if (window.MLDrawMap) window.MLDrawMap.open({ center: state.area.lat != null ? { lat: state.area.lat, lng: state.area.lng } : (state.userPos || null), onCircle: searchCircle });
-      else toast('地図を読み込めませんでした');
-    },
+    'map-draw': () => openDrawMap(),
     'map-pick': (el) => selectShop(el.dataset.id, true),
     'more-results': () => loadMore(),
     'block-list': openBlockList,
