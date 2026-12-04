@@ -664,6 +664,7 @@ function subscribe() {
   }
   restoreDrafts();
   loadDemoUrls();
+  setTimeout(resendDemos, 4000);   // 起動時に、未送信・取りこぼしの依頼を送り直す
 }
 
 /* フォーマットの整え：
@@ -3640,20 +3641,51 @@ function renderAllExtras() {
 
 /* ---------- Claude Codeで登録されたデモサイトURL（Cloudflare側に保存）を訪問先に付ける ---------- */
 // 保存した訪問先のGoogleマップのリンクを、デモサイト作成の依頼として預ける（Claude Codeが定期的に受け取って作る）
-async function queueDemos(list) {
+// 預けられなかった依頼は端末に残し、次にアプリを開いた時（や前面に戻った時）にもう一度送る
+const DEMO_PENDING_KEY = "dcDemoPending";
+const demoPending = () => { try { const v = JSON.parse(localStorage.getItem(DEMO_PENDING_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const setDemoPending = (arr) => { try { if (arr.length) localStorage.setItem(DEMO_PENDING_KEY, JSON.stringify(arr.slice(-100))); else localStorage.removeItem(DEMO_PENDING_KEY); } catch (e) { /* 保存できない端末では無視 */ } };
+let demoSending = false;
+async function queueDemos(list, { quiet = false } = {}) {
+  const items = list.map(({ caseNo, visitDate, items }) => {
+    const o = { caseNo, visitDate };
+    for (const i of items || []) if (i.value) o[i.id] = i.value;
+    return o;
+  }).filter((o) => o.caseNo && o.mapsUrl);
+  if (!items.length) return true;
   try {
-    const items = list.map(({ caseNo, visitDate, items }) => {
-      const o = { caseNo, visitDate };
-      for (const i of items || []) if (i.value) o[i.id] = i.value;
-      return o;
-    }).filter((o) => o.caseNo && o.mapsUrl);
-    if (!items.length) return;
     const t = await currentUser.getIdToken();
-    await fetch("/api/demo-queue", {
+    const r = await fetch("/api/demo-queue", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
       body: JSON.stringify({ items })
     });
-  } catch (e) { console.warn("デモ作成の依頼に失敗しました", e); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    // 預けられた分は、再送の控えから外す
+    setDemoPending(demoPending().filter((p) => !items.some((o) => o.caseNo === p.caseNo)));
+    // 預けは成功でも、GitHub への合図が失敗した分は、サーバー側が次回の掃除で再送する
+    const bad = Object.values(j.dispatched || {}).filter((v) => v === "error" || String(v).startsWith("failed")).length;
+    if (bad && !quiet) toast(`デモ作成の起動に失敗した案件が${bad}件あります（アプリを開き直すと、もう一度送ります）`);
+    return true;
+  } catch (e) {
+    console.warn("デモ作成の依頼に失敗しました", e);
+    const rest = demoPending().filter((p) => !items.some((o) => o.caseNo === p.caseNo));
+    setDemoPending([...rest, ...items]);
+    if (!quiet) toast("デモ作成の依頼を預けられませんでした。次にアプリを開いた時に、もう一度送ります");
+    return false;
+  }
+}
+// 起動時・前面に戻った時：預けられなかった分を送り直し、サーバー側の取りこぼし（取り消し・起動失敗）の再送と掃除を頼む
+async function resendDemos() {
+  if (demoSending || !currentUser || !dataLoaded) return;
+  demoSending = true;
+  try {
+    const pend = demoPending();
+    if (pend.length) await queueDemos(pend.map((o) => ({ caseNo: o.caseNo, visitDate: o.visitDate, items: Object.entries(o).filter(([k]) => k !== "caseNo" && k !== "visitDate").map(([id, value]) => ({ id, value })) })), { quiet: true });
+    const t = await currentUser.getIdToken();
+    await fetch("/api/demo-queue", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` }, body: JSON.stringify({ resend: true }) });
+  } catch (e) { console.warn("デモ依頼の再送に失敗しました", e); }
+  finally { demoSending = false; }
 }
 
 let demoUrls = {};
@@ -3670,6 +3702,7 @@ function applyDemoUrls() {
 async function loadDemoUrls() {
   clearTimeout(demoTimer);
   if (!currentUser) return;
+  lastDemoPoll = Date.now();
   try {
     const t = await currentUser.getIdToken();
     const r = await fetch("/api/demo-url", { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" });
@@ -3682,7 +3715,10 @@ async function loadDemoUrls() {
   } catch { /* 取得できなくてもアプリは使える */ }
   demoTimer = setTimeout(loadDemoUrls, 5 * 60 * 1000); // 5分ごとに確認
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && dataLoaded) loadDemoUrls(); });
+let lastDemoPoll = 0;   // #16：前面に戻るたびに全件を読み直さない（最短1分）
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && dataLoaded && Date.now() - lastDemoPoll > 60000) { loadDemoUrls(); resendDemos(); }
+});
 
 /* ---------- 下に引っ張って更新（全員が使える） ----------
    画面の一番上で下に引くと、報告一覧・訪問リスト・デモURLを最新に読み込み直す。

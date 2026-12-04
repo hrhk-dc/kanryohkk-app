@@ -77,12 +77,13 @@ export async function onRequestPost({ request, env }) {
     const caseNo = String(body.caseNo || "").trim().toUpperCase();
     const url = String(body.url || "").trim();
     if (!/^[A-Z]{1,3}\d{3}$|^DC-?\d+$/.test(caseNo)) return json(400, { ok: false, error: "案件番号の形式が正しくありません（例：A012）" });
-    if (body.delete === true) { await env.DEMO_URLS.delete(caseNo); return json(200, { ok: true, caseNo, deleted: true }); }
+    if (body.delete === true) { await env.DEMO_URLS.delete(caseNo); await env.DEMO_URLS.delete("sent:" + caseNo); return json(200, { ok: true, caseNo, deleted: true }); }
     if (!/^https:\/\/[^\s"'<>]+$/.test(url)) return json(400, { ok: false, error: "URLは https:// から始めてください" });
 
     const mapsUrl = /^https:\/\/[^\s"'<>]+$/.test(String(body.mapsUrl || "")) ? String(body.mapsUrl) : undefined;
     await env.DEMO_URLS.put(caseNo, JSON.stringify({ url, mapsUrl, at: new Date().toISOString() }));
     await env.DEMO_URLS.delete("queue:" + caseNo); // 依頼の待ち行列から外す
+    await env.DEMO_URLS.delete("sent:" + caseNo);  // 送信済み印も不要になる（掃除）
     return json(200, { ok: true, caseNo, url, message: `案件 ${caseNo} にデモサイトURLを登録しました` });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });

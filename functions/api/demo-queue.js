@@ -23,11 +23,13 @@ const KEEP = ["shopName", "prefecture", "city", "ward", "category", "hours", "ad
 // トークン（Actionsの起動だけができる細かい権限のもの）は、Cloudflareのシークレット GITHUB_DISPATCH_TOKEN に置く。ブラウザには出さない。
 // 同じ案件・同じマップのリンクへの重複起動は、KVの送信済み印（"sent:<案件番号>"）で防ぐ。起動に失敗した時は印を付けない（次の保存でやり直す）。
 const DISPATCH_URL = "https://api.github.com/repos/hrhk-dc/dc-demo-lp/actions/workflows/demo-dispatch.yml/dispatches";
-export async function dispatchDemo(env, { caseNo, mapsUrl, visitDate }, fetchFn = fetch) {
+const RETRY_MS = 30 * 60 * 1000;          // 送信済みでも、30分たってもデモが登録されなければ、もう一度送れる（取り消されたり失敗した分の再送）
+const KEEP_MS = 30 * 24 * 3600 * 1000;    // 古い印・依頼は30日で掃除する
+export async function dispatchDemo(env, { caseNo, mapsUrl, visitDate }, fetchFn = fetch, now = Date.now()) {
   const token = String(env.GITHUB_DISPATCH_TOKEN || "").trim();
   if (!token) return "no-token";                                   // 未設定の間は、何もしない（従来どおり依頼だけ預かる）
   const sent = await env.DEMO_URLS.get("sent:" + caseNo, "json");
-  if (sent?.mapsUrl === mapsUrl) return "already";                 // 送信済み
+  if (sent?.mapsUrl === mapsUrl && now - Date.parse(sent.at || 0) < RETRY_MS) return "already";   // 送信済み（直近）
   const inputs = { caseNo, mapsUrl };
   if (/^\d{4}-\d{2}-\d{2}$/.test(visitDate || "")) inputs.visitDate = visitDate;
   const r = await fetchFn(DISPATCH_URL, {
@@ -39,8 +41,43 @@ export async function dispatchDemo(env, { caseNo, mapsUrl, visitDate }, fetchFn 
     body: JSON.stringify({ ref: "main", inputs })
   });
   if (r.status !== 204) return "failed:" + r.status;
-  await env.DEMO_URLS.put("sent:" + caseNo, JSON.stringify({ mapsUrl, at: new Date().toISOString() }));
+  await env.DEMO_URLS.put("sent:" + caseNo, JSON.stringify({ mapsUrl, at: new Date(now).toISOString() }));
   return "sent";
+}
+
+// 未送信・取りこぼしの依頼をもう一度送り、古い印・依頼を掃除する（アプリを開いた時に呼ばれる）
+export async function sweepQueue(env, fetchFn = fetch, now = Date.now()) {
+  const out = { redispatched: [], cleaned: 0, failed: 0 };
+  let cursor;
+  const queued = [];
+  do {
+    const page = await env.DEMO_URLS.list({ prefix: "queue:", cursor });
+    for (const { name } of page.keys) { const v = await env.DEMO_URLS.get(name, "json"); if (v) queued.push([name, v]); }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  queued.sort((a, b) => String(a[1].at).localeCompare(String(b[1].at)));
+  for (const [name, q] of queued) {
+    const done = await env.DEMO_URLS.get(q.caseNo, "json");
+    if (done?.url) { await env.DEMO_URLS.delete(name); await env.DEMO_URLS.delete("sent:" + q.caseNo); out.cleaned++; continue; }
+    if (now - Date.parse(q.at || 0) > KEEP_MS) { await env.DEMO_URLS.delete(name); await env.DEMO_URLS.delete("sent:" + q.caseNo); out.cleaned++; continue; }
+    if (out.redispatched.length >= 5) continue;                      // 1回に再送するのは5件まで
+    try {
+      const r = await dispatchDemo(env, { caseNo: q.caseNo, mapsUrl: q.mapsUrl, visitDate: q.visitDate }, fetchFn, now);
+      if (r === "sent") out.redispatched.push(q.caseNo); else if (r.startsWith("failed")) out.failed++;
+    } catch (e) { out.failed++; }
+  }
+  // 依頼がもう無いのに残っている「送信済み印」を掃除
+  cursor = undefined;
+  do {
+    const page = await env.DEMO_URLS.list({ prefix: "sent:", cursor });
+    for (const { name } of page.keys) {
+      const v = await env.DEMO_URLS.get(name, "json");
+      const hasQueue = queued.some(([qn]) => qn === "queue:" + name.slice(5));
+      if (!hasQueue && (!v || now - Date.parse(v.at || 0) > KEEP_MS)) { await env.DEMO_URLS.delete(name); out.cleaned++; }
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return out;
 }
 
 function tokenOk(request, env) {
@@ -56,6 +93,7 @@ export async function onRequestPost({ request, env }) {
     if (!idToken || !(await checkMember(idToken))) return json(401, { ok: false, error: "ログインしたメンバーだけが依頼できます" });
     let body;
     try { body = await request.json(); } catch { return json(400, { ok: false, error: "JSONの形式が正しくありません" }); }
+    if (body.resend === true) return json(200, { ok: true, ...(await sweepQueue(env)) });
     const list = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
     const queued = [], dispatched = {};
     for (const it of list) {
