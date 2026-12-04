@@ -784,7 +784,7 @@
         if (!e.detail && state.area.mode === 'map' && curScreen === 'search') { state.area.mode = state.area.prevMode || 'address'; renderArea(); }
       });
     }
-    window.MLDrawMap.open({ center: state.area.lat != null ? { lat: state.area.lat, lng: state.area.lng } : (state.userPos || null), onCircle: searchCircle });
+    window.MLDrawMap.open({ center: state.area.lat != null ? { lat: state.area.lat, lng: state.area.lng } : (state.userPos || null), onCircle: searchCircle, geocode: D.geocode });
   }
 
   // ---------- 検索の実行 ----------

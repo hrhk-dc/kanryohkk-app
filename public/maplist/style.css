@@ -554,3 +554,16 @@ button:disabled { opacity: .45; cursor: default; }
 .drawmap-bar [hidden] { display: none; }
 .drawmap-bar .ic { width: 18px; height: 18px; margin-right: 6px; }
 .search-map-btn { width: 100%; }
+/* 地図から探す：住所検索と現在地（上の段の下） */
+.drawmap-find {
+  position: absolute; top: calc(64px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 1000;
+  display: flex; gap: 8px; align-items: center;
+}
+.drawmap-q {
+  flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 999px; border: 0; outline: 0;
+  background: rgba(11, 13, 18, .92); color: var(--text); font-size: 16px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+.drawmap-find .btn { flex: none; border-radius: 999px; background: rgba(11, 13, 18, .92); }
+.drawmap-find .ic { width: 16px; height: 16px; margin-right: 4px; }
+.drawmap .leaflet-top { top: calc(116px + env(safe-area-inset-top)); }
+.dm-pin { display: block; width: 22px; height: 22px; border-radius: 50%; background: #FF2E88; box-shadow: 0 0 0 3px #fff, 0 0 14px rgba(255, 46, 136, .7); }

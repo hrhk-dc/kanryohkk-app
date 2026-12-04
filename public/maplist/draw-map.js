@@ -14,6 +14,7 @@
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
     draw: '<path d="M4 20c3-1 5-3 7-6l5-8 3 3-8 5c-3 2-5 4-6 6z"/>',
     redo: '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/>',
+    gps: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   };
   const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -75,6 +76,11 @@
     wrap.innerHTML = `<div class="drawmap-map"></div>
       <div class="drawmap-catch" hidden></div>
       <div class="mapfull-top"><span class="mapfull-title">地図から探す</span><button type="button" class="mapfull-x" aria-label="閉じる">${ic('x')}</button></div>
+      <form class="drawmap-find">
+        <input type="search" class="drawmap-q" placeholder="住所・地名で探して移動" autocomplete="off" aria-label="住所・地名">
+        <button type="submit" class="btn small">${ic('search')}移動</button>
+        <button type="button" class="btn small" data-dm="here">${ic('gps')}現在地</button>
+      </form>
       <p class="drawmap-hint"></p>
       <div class="drawmap-bar">
         <button type="button" class="btn" data-dm="draw">${ic('draw')}指でなぞる</button>
@@ -88,7 +94,7 @@
     L.tileLayer(MAP_TILE, { maxZoom: 19, attribution: MAP_ATTR }).addTo(map);
     const cen = opts.center && opts.center.lat != null ? opts.center : (API.circle || { lat: 35.68, lng: 139.76 });
     map.setView([cen.lat, cen.lng], API.circle ? 15 : 14);
-    const st = { wrap, map, drawing: false, trace: [], line: null, shape: null };
+    const st = { wrap, map, drawing: false, trace: [], line: null, shape: null, pin: null };
     cur = st;
     const $ = (s) => wrap.querySelector(s);
     const catcher = $('.drawmap-catch');
@@ -106,6 +112,15 @@
       $('.drawmap-hint').textContent = msg || (st.drawing ? '地図の上を、指で円を描くようになぞってください'
         : c ? `半径およそ${c.radiusM >= 1000 ? (c.radiusM / 1000).toFixed(1) + 'km' : c.radiusM + 'm'}の範囲です`
         : '地図を動かしてから「指でなぞる」を押してください');
+    }
+    // 移動：その場所へ地図を動かす。pin=true なら、中心に目印を立てる（そのまわりに円を描きやすくする）。描いてある円は消す
+    function moveTo(lat, lng, pin, zoom) {
+      if (st.drawing) { endDraw(); }
+      if (st.line) { st.line.remove(); st.line = null; }
+      if (API.circle) { showShape(null); setCircle(null); }
+      if (st.pin) { st.pin.remove(); st.pin = null; }
+      map.setView([lat, lng], zoom || 16);
+      if (pin) st.pin = L.marker([lat, lng], { icon: L.divIcon({ className: 'lp-wrap', html: '<span class="dm-pin"></span>', iconSize: [22, 22], iconAnchor: [11, 11] }), interactive: false, keyboard: false }).addTo(map);
     }
     function setMapInteraction(on) {
       ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom', 'boxZoom', 'keyboard'].forEach((k) => { if (map[k]) map[k][on ? 'enable' : 'disable'](); });
@@ -162,10 +177,39 @@
     catcher.addEventListener('pointerup', finish);
     catcher.addEventListener('pointercancel', finish);
 
+    const q = $('.drawmap-q');
+    $('.drawmap-find').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = q.value.trim();
+      if (!text) return refresh('住所か地名を入力してください');
+      if (typeof opts.geocode !== 'function') return refresh('住所の検索を使えません');
+      refresh('探しています…');
+      try {
+        const r = await opts.geocode(text);
+        if (cur !== st) return;
+        if (!r || r.lat == null) return refresh('場所が見つかりませんでした');
+        // 範囲（町名など）が分かるときは、その範囲が入る広さに。ピンは、そのだいたいの中心
+        moveTo(r.lat, r.lng, true, 16);
+        const v = r.viewport;
+        if (v && v.south != null) map.fitBounds([[v.south, v.west], [v.north, v.east]], { maxZoom: 17 });
+        refresh('ここを中心に、指でなぞって円を描けます');
+      } catch (err) { if (cur === st) refresh(err && err.message ? err.message : '場所を探せませんでした'); }
+    });
     wrap.addEventListener('click', (e) => {
       const b = e.target.closest('[data-dm]');
       if (!b) return;
-      if (b.dataset.dm === 'draw') startDraw();
+      if (b.dataset.dm === 'here') {
+        if (!navigator.geolocation) return refresh('この端末では現在地を使えません');
+        refresh('現在地を取得しています…');
+        navigator.geolocation.getCurrentPosition((p) => {
+          if (cur !== st) return;
+          moveTo(p.coords.latitude, p.coords.longitude, false, 16);
+          st.me = st.me || L.marker([0, 0], { icon: L.divIcon({ className: 'lp-wrap', html: '<span class="lp-me" title="いまの位置"></span>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, keyboard: false });
+          st.me.setLatLng([p.coords.latitude, p.coords.longitude]).addTo(map);
+          refresh('現在地へ移動しました。指でなぞって円を描けます');
+        }, () => { if (cur === st) refresh('現在地を取得できませんでした'); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+      }
+      else if (b.dataset.dm === 'draw') startDraw();
       else if (b.dataset.dm === 'redo') { clearAll(); startDraw(); }          // 描き直し
       else if (b.dataset.dm === 'go' && API.circle) {
         emit('ml:circle-search', API.circle);
