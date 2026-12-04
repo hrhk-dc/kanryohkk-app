@@ -3059,13 +3059,33 @@ $("#tab-admin").addEventListener("click", async (e) => {
 
 /* ---------- 訪問と報告をつなげる ---------- */
 // 後日訪問に動かした案件の報告も、店舗名・住所・担当者がたどれるように、後日訪問も含む一覧（mlAllVisits）から探す
-const visitOfReport = (r) => { const k = norm(caseNoOfReport(r)); return k ? (visits.find((x) => norm(x.caseNo) === k) || mlAllVisits.find((x) => norm(x.caseNo) === k)) : null; };
+// 一覧を描くたびに全件を総当たりしないよう、案件番号ごとの索引を持つ（元の配列が入れ替わるか件数が変わった時だけ作り直す）
+let _idxVisits = null, _idxVisitsLen = -1, _idxAll = null, _idxAllLen = -1, _visitByCase = new Map(), _allByCase = new Map();
+function indexByCase(list) {
+  const m = new Map();
+  for (const x of list) { const k = norm(x.caseNo); if (k && !m.has(k)) m.set(k, x); }
+  return m;
+}
+function visitByCaseNo(k) {
+  if (_idxVisits !== visits || _idxVisitsLen !== visits.length) { _visitByCase = indexByCase(visits); _idxVisits = visits; _idxVisitsLen = visits.length; }
+  if (_visitByCase.has(k)) return _visitByCase.get(k);
+  if (_idxAll !== mlAllVisits || _idxAllLen !== mlAllVisits.length) { _allByCase = indexByCase(mlAllVisits); _idxAll = mlAllVisits; _idxAllLen = mlAllVisits.length; }
+  return _allByCase.get(k) || null;
+}
+const visitOfReport = (r) => { const k = norm(caseNoOfReport(r)); return k ? visitByCaseNo(k) : null; };
 /* 報告一覧の「案件名」は店舗名 */
 const reportTitle = (r) => { const v = visitOfReport(r); return (v && shopOf(v)) || itemVal(r.items, "caseName") || itemVal(r.items, "visitTo") || "（店舗名なし）"; };
 const caseNoOfReport = (r) => (r.items || []).find((i) => i.type === "caseNo" && i.value)?.value || "";
+let _idxReports = null, _idxReportsLen = -1, _reportsByCase = new Map();
 function reportsOfCase(no) {
   const k = norm(no);
-  return k ? reports.filter((r) => norm(caseNoOfReport(r)) === k) : [];
+  if (!k) return [];
+  if (_idxReports !== reports || _idxReportsLen !== reports.length) {
+    _reportsByCase = new Map();
+    for (const r of reports) { const c = norm(caseNoOfReport(r)); if (c) (_reportsByCase.get(c) || _reportsByCase.set(c, []).get(c)).push(r); }
+    _idxReports = reports; _idxReportsLen = reports.length;
+  }
+  return _reportsByCase.get(k) || [];
 }
 function visitStatus(v) {
   const rs = reportsOfCase(v.caseNo);
