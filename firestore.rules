@@ -43,9 +43,10 @@ service cloud.firestore {
         && request.resource.data.authorEmail == request.auth.token.email;
     }
 
-    // メンバー一覧：ログインしていれば自分が許可されたか確認できる／書けるのは管理者だけ
+    // メンバー一覧：読めるのは許可されたメンバーだけ／書けるのは管理者だけ。
+    // 許可されていない人は「読めない」ことで、アプリが利用申請の画面を出す（名簿のメールアドレスを、ログインしただけの人には見せない）
     match /settings/members {
-      allow read: if signedIn();
+      allow read: if isMember();
       allow write: if isAdmin();
     }
     // フォーマットなど：メンバーが読める／書けるのは管理者だけ
@@ -81,6 +82,7 @@ service cloud.firestore {
         && request.resource.data.visitDate is string
         && request.resource.data.items is list
         && request.resource.data.caseNo is string
+        && request.resource.data.caseNo.matches('^[A-Z]{1,3}[0-9]{3}$|^DC-?[0-9]+$')
         && !('demoUrl' in request.resource.data);
       allow update: if isMember() && isOwnerOrAdmin() && authorUnchanged()
         && request.resource.data.visitDate is string

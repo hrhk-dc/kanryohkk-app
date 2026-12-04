@@ -576,6 +576,7 @@ onAuthStateChanged(auth, (user) => {
   window.dispatchEvent(new Event("dc-auth-changed"));
   stopData();
   if (membersUnsub) { membersUnsub(); membersUnsub = null; }
+  clearTimeout(membersRetry);
   membersLoaded = false;
   document.body.classList.toggle("logged-in", !!user);
   if (!user) { myName = ""; $("#namePanel").classList.add("hidden"); }
@@ -600,13 +601,30 @@ onAuthStateChanged(auth, (user) => {
   $("#verifyNotice").classList.toggle("hidden", user.emailVerified || !usesPassword);
 
   // メンバー一覧を見張り、許可されたら中身を読み込む（許可が外れたら閉じる）
+  watchMembers(user);
+});
+let membersRetry = null;
+function watchMembers(user) {
+  clearTimeout(membersRetry);
+  if (membersUnsub) { membersUnsub(); membersUnsub = null; }
   membersUnsub = onSnapshot(doc(db, "settings", "members"), (snap) => {
     const d = snap.exists() ? snap.data() : {};
     members = { emails: (d.emails || []).map((x) => x.toLowerCase()), admins: (d.admins || []).map((x) => x.toLowerCase()), names: d.names || {} };
     membersLoaded = true;
     applyAccess();
-  }, (err) => { showBanner(err, "利用者の確認"); });
-});
+  }, (err) => {
+    // 名簿は許可された人（メンバー）しか読めない。読めない（permission-denied）＝まだ許可されていない人として、利用申請の画面を出す。
+    // 読めなかった時点で見張りは止まるので、許可されたらすぐ切り替わるよう、15秒ごとにもう一度読みにいく
+    if (err && err.code === "permission-denied") {
+      members = { emails: [], admins: [], names: {} };
+      membersLoaded = true;
+      applyAccess();
+      membersRetry = setTimeout(() => { if (currentUser === user) watchMembers(user); }, 15000);
+      return;
+    }
+    showBanner(err, "利用者の確認");
+  });
+}
 
 function applyAccess() {
   const ok = isMember();
@@ -1298,6 +1316,7 @@ $("#reportCases").addEventListener("click", (e) => {
 
 function resetForm() {
   editingId = null;
+  photosAddedInForm.clear();
   reportReturnTab = null;
   reportCases = [{ v: {} }];
   $("#formTitle").textContent = "完了報告";
@@ -1344,7 +1363,12 @@ $("#reportForm").addEventListener("submit", async (e) => {
       });
       if (prevR) {
         const prevItems = clone(prevR.items || []);
-        toastUndo("更新しました", () => updateDoc(doc(db, "reports", prevR.id), { items: prevItems, ...naKeepFields(prevR), updatedAt: serverTimestamp(), updatedBy: currentUser.email }));
+        let undone = false;
+        toastUndo("更新しました", async () => { undone = true; await updateDoc(doc(db, "reports", prevR.id), { items: prevItems, ...naKeepFields(prevR), updatedAt: serverTimestamp(), updatedBy: currentUser.email }); });
+        // 編集で外した写真は、「元に戻す」の時間（8秒）が過ぎてから消す
+        const keep = new Set(photoIdsOf(c.items));
+        const gone = photoIdsOf(prevItems).filter((id) => !keep.has(id));
+        if (gone.length) setTimeout(() => { if (!undone) deletePhotos(gone); }, 8000);
       } else toast("更新しました");
     } else {
       const batch = writeBatch(db);
@@ -2681,7 +2705,7 @@ function purgeExpiredTrash() {
     for (const x of list) {
       if (!x.trashedAt || trashLeftMs(x) > 0 || !canModify(x) || trashPurging.has(x.id)) continue;
       trashPurging.add(x.id);
-      deleteDoc(doc(db, col, x.id)).catch(() => trashPurging.delete(x.id)); // 失敗したら次の機会にもう一度
+      deleteDoc(doc(db, col, x.id)).then(() => { if (col === "reports") deletePhotos(photoIdsOf(x.items)); }).catch(() => trashPurging.delete(x.id)); // 失敗したら次の機会にもう一度。報告の写真も一緒に消す
     }
   }
 }
@@ -2753,6 +2777,7 @@ $("#trashList")?.addEventListener("click", async (e) => {
     } else {
       if (!confirm("完全に削除しますか？（元に戻せなくなります）")) { btn.disabled = false; return; }
       await deleteDoc(doc(db, col, x.id));
+      if (col === "reports") deletePhotos(photoIdsOf(x.items));
       toast("完全に削除しました");
     }
   } catch (err) { btn.disabled = false; showBanner(err, btn.dataset.trestore ? "元に戻す" : "完全に削除"); }
@@ -3351,6 +3376,12 @@ async function loadPhoto(id) {
   photoCache.set(id, d);
   return d;
 }
+// 写真の後片付け：報告から外した写真・完全に削除した報告の写真は、写真のデータも消す（溜まり続けないように）
+const photoIdsOf = (items) => (items || []).filter((i) => i.type === "photo" && i.value).flatMap((i) => String(i.value).split(",")).filter(Boolean);
+const photosAddedInForm = new Set(); // この入力中に新しく撮った写真（まだどの報告にも保存されていない）
+async function deletePhotos(ids) {
+  for (const id of ids) { try { await deleteDoc(doc(db, "photos", id)); photoCache.delete(id); } catch (e) { /* 消せない（他人の写真など）時は、そのまま */ } }
+}
 function hydratePhotos(root = document) {
   root.querySelectorAll("img[data-photo]:not([src])").forEach(async (img) => {
     try { const d = await loadPhoto(img.dataset.photo); if (d) img.src = d; else img.alt = "（削除された写真）"; }
@@ -3375,6 +3406,7 @@ document.addEventListener("change", async (e) => {
       const data = await compressImage(f);
       const ref = await addDoc(collection(db, "photos"), { data, ownerUid: currentUser.uid, createdAt: serverTimestamp() });
       photoCache.set(ref.id, data);
+      photosAddedInForm.add(ref.id);
       hidden.value = [...hidden.value.split(",").filter(Boolean), ref.id].join(",");
       wrap.querySelector(".ph-list").innerHTML = photoThumbs(hidden.value.split(","), true);
     } catch (err) { showBanner(err, "写真の保存"); }
@@ -3389,6 +3421,7 @@ document.addEventListener("click", (e) => {
   const hidden = wrap.querySelector("[data-field-id]");
   hidden.value = hidden.value.split(",").filter((x) => x && x !== b.dataset.phRemove).join(",");
   wrap.querySelector(".ph-list").innerHTML = photoThumbs(hidden.value.split(","), true);
+  if (photosAddedInForm.has(b.dataset.phRemove)) { photosAddedInForm.delete(b.dataset.phRemove); deletePhotos([b.dataset.phRemove]); } // 撮ったばかりで未保存の写真は、すぐ消す
   saveDraftsSoon();
 });
 
