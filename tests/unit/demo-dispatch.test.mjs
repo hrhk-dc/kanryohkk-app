@@ -83,3 +83,27 @@ test("掃除：30日たった依頼と印を消す。トークン未設定なら
   assert.equal(DEMO_URLS.m.has("queue:A010"), false); assert.equal(DEMO_URLS.m.has("sent:A011"), false);
   assert.equal(DEMO_URLS.m.has("queue:A012"), true); assert.equal(r.redispatched.length, 0);
 });
+
+// ---- 依頼ファイル（dc-demo-lp の queue/<案件番号>.json） ----
+import { putRequestFile } from "../../functions/api/demo-queue.js";
+test("依頼ファイル：無ければ作る・同じ内容なら作らない・マップが変われば上書き", async () => {
+  const env = { GITHUB_DISPATCH_TOKEN: "t" };
+  const store = new Map();
+  const f = async (url, init = {}) => {
+    const key = url.split("?")[0];
+    if (!init.method) return store.has(key) ? { status: 200, json: async () => store.get(key) } : { status: 404 };
+    const b = JSON.parse(init.body);
+    store.set(key, { content: b.content, sha: "s" + store.size });
+    return { status: store.has(key) ? 201 : 200 };
+  };
+  const it = { caseNo: "A100", mapsUrl: "https://maps.app.goo.gl/abc", visitDate: "2026-12-05", info: { shopName: "テスト店", prefecture: "埼玉県", city: "戸田市", category: "整体" } };
+  assert.equal(await putRequestFile(env, it, f), "written");
+  const saved = JSON.parse(Buffer.from(store.values().next().value.content, "base64").toString("utf8"));
+  assert.deepEqual(saved, { caseNo: "A100", mapsUrl: it.mapsUrl, visitDate: "2026-12-05", shopName: "テスト店", area: "埼玉県戸田市", category: "整体" });
+  assert.equal(await putRequestFile(env, it, f), "exists");
+  assert.equal(await putRequestFile(env, { ...it, mapsUrl: "https://maps.app.goo.gl/new" }, f), "written");
+});
+test("依頼ファイル：トークンなし・失敗は結果に出る", async () => {
+  assert.equal(await putRequestFile({}, item, async () => ({ status: 200 })), "no-token");
+  assert.equal(await putRequestFile({ GITHUB_DISPATCH_TOKEN: "t" }, item, async () => ({ status: 403 })), "failed:403");
+});

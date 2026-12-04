@@ -45,6 +45,32 @@ export async function dispatchDemo(env, { caseNo, mapsUrl, visitDate }, fetchFn 
   return "sent";
 }
 
+// 依頼ファイル：合図と一緒に、dc-demo-lp の queue/<案件番号>.json にも依頼を残す。
+// 同じ案件を別の保存と同時に起動して待機中の実行が取り消されても、ファイルが残るので、次の実行（queue を処理する回）が拾える。
+// ファイルが置けなくても（権限・通信）、合図と依頼の保存は成功のまま。結果は "written" / "exists" / "no-token" / "failed:<状態>"。
+const FILE_API = "https://api.github.com/repos/hrhk-dc/dc-demo-lp/contents/queue/";
+const b64 = (text) => { const bytes = new TextEncoder().encode(text); let bin = ""; for (const b of bytes) bin += String.fromCharCode(b); return btoa(bin); };
+export async function putRequestFile(env, { caseNo, mapsUrl, visitDate, info = {} }, fetchFn = fetch) {
+  const token = String(env.GITHUB_DISPATCH_TOKEN || "").trim();
+  if (!token) return "no-token";
+  const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "dc-report-app", "Content-Type": "application/json" };
+  const url = `${FILE_API}${encodeURIComponent(caseNo)}.json`;
+  let sha;
+  const cur = await fetchFn(url + "?ref=main", { headers });
+  if (cur.status === 200) {
+    const j = await cur.json();
+    try { if (JSON.parse(atob(String(j.content || "").replace(/\n/g, ""))).mapsUrl === mapsUrl) return "exists"; } catch { /* 読めなければ上書き */ }
+    sha = j.sha;
+  } else if (cur.status !== 404) return "failed:" + cur.status;
+  const area = [info.prefecture, info.city].filter(Boolean).join("");
+  const body = { caseNo, mapsUrl, visitDate: visitDate || "", shopName: info.shopName || "", area, category: info.category || "" };
+  const put = await fetchFn(url, {
+    method: "PUT", headers,
+    body: JSON.stringify({ message: `デモ依頼 ${caseNo}`, content: b64(JSON.stringify(body, null, 1) + "\n"), branch: "main", ...(sha ? { sha } : {}) })
+  });
+  return put.status === 200 || put.status === 201 ? "written" : "failed:" + put.status;
+}
+
 // 未送信・取りこぼしの依頼をもう一度送り、古い印・依頼を掃除する（アプリを開いた時に呼ばれる）
 export async function sweepQueue(env, fetchFn = fetch, now = Date.now()) {
   const out = { redispatched: [], cleaned: 0, failed: 0 };
@@ -95,7 +121,7 @@ export async function onRequestPost({ request, env }) {
     try { body = await request.json(); } catch { return json(400, { ok: false, error: "JSONの形式が正しくありません" }); }
     if (body.resend === true) return json(200, { ok: true, ...(await sweepQueue(env)) });
     const list = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
-    const queued = [], dispatched = {};
+    const queued = [], dispatched = {}, files = {};
     for (const it of list) {
       const caseNo = String(it.caseNo || "").trim().toUpperCase();
       const mapsUrl = String(it.mapsUrl || "").trim();
@@ -110,11 +136,12 @@ export async function onRequestPost({ request, env }) {
       }));
       queued.push(caseNo);
       try {
+        try { files[caseNo] = await putRequestFile(env, { caseNo, mapsUrl, visitDate: String(it.visitDate || "").slice(0, 10), info }); } catch (e) { files[caseNo] = "error"; }
         const res = await dispatchDemo(env, { caseNo, mapsUrl, visitDate: String(it.visitDate || "").slice(0, 10) });
         dispatched[caseNo] = res;
       } catch (e) { dispatched[caseNo] = "error"; }   // 合図が失敗しても、依頼の保存は成功のまま
     }
-    return json(200, { ok: true, queued, dispatched });
+    return json(200, { ok: true, queued, dispatched, files });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });
   }
