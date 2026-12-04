@@ -44,11 +44,17 @@ export async function checkMember(idToken) {
   return list("emails").includes(email) || list("admins").includes(email);
 }
 
+// 全件の読み出し（KVの一覧＋1件ずつの取得）は重いので、同じ実行環境の中で20秒だけ使い回す。登録・削除があれば捨てる
+const LIST_TTL_MS = 20_000;
+let listMemo = { at: 0, items: null };
+export function resetListMemo() { listMemo = { at: 0, items: null }; }
+
 export async function onRequestGet({ request, env }) {
   try {
     if (!env.DEMO_URLS) return json(503, { ok: false, error: "保存場所（KV：DEMO_URLS）が紐付けられていません" });
     const idToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     if (!idToken || !(await checkMember(idToken))) return json(401, { ok: false, error: "ログインしたメンバーだけが見られます" });
+    if (listMemo.items && Date.now() - listMemo.at < LIST_TTL_MS) return json(200, { ok: true, items: listMemo.items });
     const items = {};
     let cursor;
     do {
@@ -59,6 +65,7 @@ export async function onRequestGet({ request, env }) {
       }));
       cursor = page.list_complete ? undefined : page.cursor;
     } while (cursor);
+    listMemo = { at: Date.now(), items };
     return json(200, { ok: true, items });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });
@@ -77,6 +84,7 @@ export async function onRequestPost({ request, env }) {
     const caseNo = String(body.caseNo || "").trim().toUpperCase();
     const url = String(body.url || "").trim();
     if (!/^[A-Z]{1,3}\d{3}$|^DC-?\d+$/.test(caseNo)) return json(400, { ok: false, error: "案件番号の形式が正しくありません（例：A012）" });
+    resetListMemo();
     if (body.delete === true) { await env.DEMO_URLS.delete(caseNo); await env.DEMO_URLS.delete("sent:" + caseNo); return json(200, { ok: true, caseNo, deleted: true }); }
     if (!/^https:\/\/[^\s"'<>]+$/.test(url)) return json(400, { ok: false, error: "URLは https:// から始めてください" });
 
