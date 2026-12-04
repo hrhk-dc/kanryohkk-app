@@ -786,6 +786,7 @@ function normalizeFormat(key) {
     const at = formats.visit.findIndex((f) => f.id === "visitTime" || f.type === "time");
     formats.visit.splice(at >= 0 ? at + 1 : formats.visit.length, 0, ...["specFrom", "specTo"].map((id) => clone(FORMATS.visit.fields.find((f) => f.id === id))));
   }
+  if (key === "visit") formats.visit.forEach((f) => { if (f.type === "time") f.required = false; }); // 訪問予定時刻は必須にしない（空でも保存できる。時刻なしの訪問は「時間未定」として扱う）
   if (key === "visit") { // 業種は「飲食店・美容院…」から選ぶ形に
     const c = formats.visit.find((f) => f.id === "category" || /^業種$/.test(f.label || ""));
     if (c) { c.type = "select"; c.options = [...INDUSTRIES]; }
@@ -3350,7 +3351,7 @@ function schedVisits() {
   const pF = $("#schedPerson").value, iF = $("#schedIndustry").value, stF = $("#schedStatus").value;
   return visits.filter((v) => v.visitDate === day && personMatch(v, pF) && industryMatch(v, iF)
       && (!stF || (stF === "done") === visitStatus(v).done))
-    .sort((a, b) => timeOf(a).localeCompare(timeOf(b)) || caseNum(a) - caseNum(b));
+    .sort((a, b) => created(b) - created(a) || caseNum(b) - caseNum(a)); // 既定の並びは、新しく追加された順（新しいものが上）
 }
 const schedWho = (pF) => (pF === "__me" ? "自分の" : pF === "" ? "全員の" : pF === NO_PERSON ? "担当者なしの" : `${pF}さんの`);
 /* 報告漏れ：自分の訪問で、訪問日が今日まで（直近14日）・未報告のもの */
