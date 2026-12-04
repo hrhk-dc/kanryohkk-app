@@ -5,7 +5,8 @@
 //   "auto"   自動取得（出典URL item.srcUrl つき）。人が直すと "manual" になる
 //   "manual" 手入力（上書きしない）
 //   "check"  要確認（元の値は残し、調べた住所を item.suggest に持つ）。人が直すと "manual"
-//   印なし   既存の値。住所は手入力として守る（食い違えば「要確認」）
+//   印なし   既存の値。住所は番地まであれば手入力として守り（食い違えば「要確認」）、番地まで無い大まかな住所は置き換える
+// item.prev：置き換える前の住所の控え [{ value, src, srcUrl }]（消さずに残す）
 // item.pin：書き戻した住所から求めたピンの位置 { lat, lng }（住所が自動取得のあいだだけ有効）
 
 export const STORE_FIELDS = ["hours", "regularHoliday", "address", "features"];
@@ -40,6 +41,9 @@ export function normAddr(s) {
     .replace(/丁目|番地|番|号/g, "-").replace(/-+/g, "-").replace(/-$/, "");
 }
 
+/** 番地（番号）まで入っている住所か。郵便番号と「○丁目」だけでは番地とは見なさない（町名までの大まかな住所） */
+export const hasHouseNumber = (s) => /[0-9０-９]/.test(String(s || "").replace(/^〒?\s*\d{3}-?\d{4}/, "").replace(/[0-9０-９一二三四五六七八九十〇]+丁目/, ""));
+
 const find = (items, id) => items.find((i) => i.id === id);
 
 /**
@@ -57,6 +61,8 @@ export function applyStoreInfo(items, payload) {
     const m = STORE_META[k];
     let it = find(out, k);
     if (!it) { it = { id: k, label: m.label, type: m.type, value: "" }; out.push(it); }
+    const old = (it.value || "").trim();
+    if (old && k === "address") it.prev = [...(it.prev || []), { value: old, src: it.src || "unmarked", ...(it.srcUrl ? { srcUrl: it.srcUrl } : {}) }]; // 置き換える前の値は、出典つきで残す
     it.value = value; it.src = "auto";
     if (srcUrl) it.srcUrl = srcUrl; else delete it.srcUrl;
     delete it.suggest; delete it.suggestUrl; delete it.pin;
@@ -73,7 +79,7 @@ export function applyStoreInfo(items, payload) {
     const cur = (it?.value || "").trim();
     if (!cur) { put("address", addr); repinAddress = addr; }
     else if (normAddr(cur) === normAddr(addr)) { /* 同じ住所：そのまま */ }
-    else if (it.src === "auto") { put("address", addr); repinAddress = addr; }
+    else if (it.src === "auto" || (!it.src && !hasHouseNumber(cur))) { put("address", addr); repinAddress = addr; } // 自動取得、または印がなく番地まで無い大まかな住所は、確かな住所に置き換える
     else if (!(it.src === "check" && it.suggest === addr)) {
       it.src = "check"; it.suggest = addr;
       if (srcUrl) it.suggestUrl = srcUrl; else delete it.suggestUrl;
@@ -100,10 +106,10 @@ export function carryMark(prev, value) {
   if (!prev || !prev.src) return {};
   if (value === (prev.value || "")) {
     const o = { src: prev.src };
-    for (const k of ["srcUrl", "suggest", "suggestUrl", "pin"]) if (prev[k] != null) o[k] = prev[k];
+    for (const k of ["srcUrl", "suggest", "suggestUrl", "pin", "prev"]) if (prev[k] != null) o[k] = prev[k];
     return o;
   }
-  return { src: "manual" };
+  return prev.prev ? { src: "manual", prev: prev.prev } : { src: "manual" };
 }
 
 export const markText = (i) => (i?.src === "auto" ? "自動取得" : i?.src === "check" ? "要確認" : "");
