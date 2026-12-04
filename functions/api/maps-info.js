@@ -15,7 +15,7 @@ import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
 import { osmLevel, levelRank, sameMuni } from "../../lib/jp-geocode.js";
 import { geocodeJpAddress as gsiGeocode } from "../../public/jp-geocode.js";
-import { lookupGooglePlace } from "../../lib/google-place.js";
+import { lookupGooglePlace, placeRef } from "../../lib/google-place.js";
 import { hoursFromWebsite } from "../../lib/shop-hours.js";
 import { withInfoLines, findNamedPlace, infoOfPlace, nominatimNamedPlace, hoursOfTags } from "../../lib/hours-finder.js";
 import { withAddrLines, nearestAddress, detailAddress, gsiReverseTown, hasNumber } from "../../lib/house-number.js";
@@ -71,7 +71,18 @@ async function handle(req) {
     // 0) リンクの展開先（Googleマップの店ページ）に書かれた店の情報を読む（店名・住所・座標・カテゴリ・営業時間。Google の API は使わない）。
     //    店のID（ftid）が同じ場所だけを使う。読めたら、座標の逆引きや周りの店のデータ（OpenStreetMap）は使わず、この結果で返す
     //    （建物名を店名にしたり、建物名から地域を取り違えたりしない）。読めない時だけ、下の従来の読み取りに進む
-    const gp = await lookupGooglePlace(link, timedFetch(GOOGLE_MS)).catch(() => null);
+    // 読めた結果は店のID（ftid）ごとに2週間覚える（同じ店の「読み取り直す」は同じ結果になり、Googleにも聞き直さない）。
+    // Googleが一時的に断った（429）ときは、1.2秒おいて1回だけやり直す
+    const ref0 = placeRef(link);
+    const gcache = typeof caches !== "undefined" && ref0 && ref0.ftid ? caches.default : null;
+    const gkey = ref0 && ref0.ftid ? new Request(`https://cache.local/google-place/v1?f=${encodeURIComponent(ref0.ftid)}`) : null;
+    let gp = null;
+    try { const hit = gcache && await gcache.match(gkey); if (hit) gp = { place: await hit.json() }; } catch { /* 覚えていなければ聞く */ }
+    if (!gp) {
+      gp = await lookupGooglePlace(link, timedFetch(GOOGLE_MS)).catch(() => null);
+      if (gp && /429/.test(gp.error || "")) { await new Promise((r) => setTimeout(r, 1200)); gp = await lookupGooglePlace(link, timedFetch(GOOGLE_MS)).catch(() => gp); }
+      if (gp && gp.place && gcache) { try { await gcache.put(gkey, new Response(JSON.stringify(gp.place), { headers: { "Cache-Control": "public, max-age=1209600" } })); } catch { /* 覚えられなくても動く */ } }
+    }
     if (gp && gp.place) {
       const pl = gp.place, where = splitAddress(pl.address);
       const ind = pl.industry;
@@ -221,7 +232,7 @@ async function handle(req) {
         if (h.data && h.data.hours) { out.hours = h.data.hours; out.hoursSource = h.data.source; }
       } catch { /* 読めなければ空のまま */ }
     }
-    if (!out.hours) notes.push("営業時間は見つかりませんでした（分かれば手で入れてください）");
+    if (!out.hours) notes.push(gp && /429/.test(gp.error || "") ? "Googleマップの店ページが一時的に読めませんでした。少し待って「読み取り直す」を押すと、営業時間・業種が入ります" : "営業時間は見つかりませんでした（分かれば手で入れてください）");
 
     // 4) 店名：リンクの店名（住所を除く）。検索の形は見つけた店の名前。リンクに店名が無いときだけ、25m以内の店から（推定）
     const nm = resolveName({ urlName: info.name, nameFrom: info.nameFrom, shop });
