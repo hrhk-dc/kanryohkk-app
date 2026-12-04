@@ -600,6 +600,7 @@ function applyAccess() {
   $("#menuAdminGroup").classList.toggle("hidden", !isAdmin());
   $("#menuAdminSep").classList.toggle("hidden", !isAdmin());
   $("#menuTrash").classList.toggle("hidden", !ok);
+  $("#menuHearings")?.classList.toggle("hidden", !ok);
   if (!ok && !$("#tab-trash").classList.contains("hidden")) showTab("today");
   if (!isAdmin() && (!$("#tab-admin").classList.contains("hidden") || !$("#tab-stats").classList.contains("hidden"))) showTab("today");
   if (!ok) { stopData(); renderPending(); return; }
@@ -779,7 +780,7 @@ document.addEventListener("change", async (e) => {
 /* ---------- タブ ---------- */
 /* 予定などの「報告する」から開いた報告は、保存したら元の画面（予定など）に戻す。報告一覧には飛ばない */
 let reportReturnTab = null;
-const TAB_NAMES = ["home", "today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs", "materials"];
+const TAB_NAMES = ["home", "today", "later", "list", "form", "visits", "stats", "admin", "about", "trash", "docs", "materials", "hearings"];
 const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
 function showTab(name) {
   if (name === "docs" && window.dcOpenMaker && window.dcOpenMaker()) return;   // 請求書・領収書メーカーは、他の資料と同じ全画面ビューアで開く
@@ -791,6 +792,7 @@ function showTab(name) {
   if (name === "today") renderToday();
   if (name === "later") renderLater();
   if (name === "trash") { renderTrash(); purgeExpiredTrash(); }
+  if (name === "hearings") loadHearings();
   if (name === "stats") renderStats();
   if (name === "docs") makerApplyCase();
   window.scrollTo(0, 0);
@@ -2658,6 +2660,52 @@ $("#trashList")?.addEventListener("click", async (e) => {
       toast("完全に削除しました");
     }
   } catch (err) { btn.disabled = false; showBanner(err, btn.dataset.trestore ? "元に戻す" : "完全に削除"); }
+});
+
+/* ---------- ヒアリング回答（制作ヒアリングシートで送られたもの。/api/hearing から読む） ---------- */
+let hearingItems = [];
+async function loadHearings() {
+  const box = $("#hearingList");
+  if (!box || !currentUser) return;
+  try {
+    const t = await currentUser.getIdToken();
+    const r = await fetch("/api/hearing", { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || `読み込めませんでした（${r.status}）`);
+    hearingItems = j.items || [];
+    renderHearings();
+  } catch (e) { box.innerHTML = `<p class="empty">${esc(e.message || "読み込めませんでした")}</p>`; }
+}
+function renderHearings() {
+  const box = $("#hearingList");
+  if (!box) return;
+  if (!hearingItems.length) { box.innerHTML = `<p class="empty">まだ回答はありません。</p>`; return; }
+  box.innerHTML = hearingItems.map((h) => {
+    const rows = Object.entries(h.answers || {}).filter(([k, v]) => v && k !== "submittedAt")
+      .map(([k, v]) => `<dt>${esc((h.labels || {})[k] || k)}</dt><dd>${esc(v)}</dd>`).join("");
+    const when = h.submittedAt ? new Date(h.submittedAt).toLocaleString("ja-JP", { dateStyle: "medium", timeStyle: "short" }) : "";
+    const v = h.caseNo ? visits.find((x) => norm(x.caseNo) === norm(h.caseNo)) : null;
+    return `<div class="trash-item">
+      <p class="trash-title">${h.caseNo ? `<span class="case-no">${esc(h.caseNo)}</span> ` : ""}${esc(h.shop || (v && shopOf(v)) || "（店舗名なし）")}</p>
+      <p class="trash-when">${esc(when)}</p>
+      <details class="report-details"><summary>回答を表示</summary><dl class="items">${rows}</dl></details>
+      <div class="btn-row trash-acts"><button class="btn small danger" type="button" data-hdel="${esc(h.id)}">削除</button></div>
+    </div>`;
+  }).join("");
+}
+$("#hearingList")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-hdel]");
+  if (!b) return;
+  if (!confirm("このヒアリング回答を削除しますか？（元に戻せません）")) return;
+  b.disabled = true;
+  try {
+    const t = await currentUser.getIdToken();
+    const r = await fetch(`/api/hearing?id=${encodeURIComponent(b.dataset.hdel)}`, { method: "DELETE", headers: { Authorization: `Bearer ${t}` } });
+    if (!r.ok) throw new Error(`削除できませんでした（${r.status}）`);
+    hearingItems = hearingItems.filter((h) => h.id !== b.dataset.hdel);
+    renderHearings();
+    toast("削除しました");
+  } catch (err) { b.disabled = false; showBanner(err, "ヒアリング回答の削除"); }
 });
 
 /* ---------- フォーマット編集（管理者のみ） ---------- */

@@ -136,6 +136,7 @@ for(const f of FIELDS){
 const btnWrap=document.createElement('section');
 btnWrap.innerHTML='<button type="submit">この内容で送信する</button>';
 form.appendChild(btnWrap);
+const errBox=document.createElement('p');errBox.id='sendErr';errBox.style.cssText='display:none;color:#c0392b;font-size:14px;margin:8px 0 0';btnWrap.appendChild(errBox);
 try{
   const cur=JSON.parse(localStorage.getItem('dcCurrentCase')||'null');
   if(cur){
@@ -144,21 +145,35 @@ try{
   }
 }catch(e){}
 let summary='';
-form.addEventListener('submit',e=>{
+form.addEventListener('submit',async e=>{
   e.preventDefault();
-  const data={submittedAt:new Date().toISOString()};
+  const data={submittedAt:new Date().toISOString()};const labels={};
   const lines=['【制作ヒアリングシート】'];
   for(const f of FIELDS){
     if(!f.k)continue;
     let v='';
     if(f.t==='checks'){v=[...form.querySelectorAll(`[name="f_${f.k}"]:checked`)].map(c=>c.value).join('、');}
     else{const el=document.getElementById('f_'+f.k);v=el?el.value.trim():'';}
-    data[f.k]=v;lines.push(`${f.label}：${v||'（未記入）'}`);
+    data[f.k]=v;labels[f.k]=f.label;lines.push(`${f.label}：${v||'（未記入）'}`);
   }
   summary=lines.join('\n');
-  // ざっくり版：端末内に保存（公開時にFirebase dc-report-8e1d1 / hearings へ接続予定）
-  const saved=JSON.parse(localStorage.getItem('hearings')||'[]');saved.push(data);
-  localStorage.setItem('hearings',JSON.stringify(saved));
+  const btn=form.querySelector('button[type=submit]');
+  const err=document.getElementById('sendErr');
+  err.style.display='none';
+  btn.disabled=true;const label=btn.textContent;btn.textContent='送信しています…';
+  try{
+    const r=await fetch('/api/hearing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({answers:data,labels})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok)throw new Error(j.error||('送信できませんでした（'+r.status+'）'));
+  }catch(ex){
+    // 送れていないので「送信済み」とは出さない。入力は残したまま、もう一度押せるようにする
+    err.textContent='送信できませんでした。電波の良い所でもう一度押してください。（'+(ex.message||'通信エラー')+'）';
+    err.style.display='block';
+    btn.disabled=false;btn.textContent=label;
+    return;
+  }
+  // 送れたあとだけ、控えとして端末にも残す
+  try{const saved=JSON.parse(localStorage.getItem('hearings')||'[]');saved.push(data);localStorage.setItem('hearings',JSON.stringify(saved));}catch(e2){}
   form.style.display='none';document.getElementById('done').style.display='block';
   window.scrollTo({top:0,behavior:'smooth'});
 });

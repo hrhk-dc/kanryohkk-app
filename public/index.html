@@ -77,6 +77,7 @@
     <div class="menu-group">
       <!-- ゴミ箱：削除した訪問先・完了報告を7日間残し、ここから元に戻せる（メンバーだけ。マップリストからも開ける） -->
       <button class="menu-item hidden" type="button" data-menu-tab="trash" id="menuTrash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v6M13.8 10.5v6"/></svg><span>ゴミ箱</span><span id="trashCount" class="menu-count hidden"></span></button>
+      <button class="menu-item hidden" type="button" data-menu-tab="hearings" id="menuHearings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h8l4 4v13h-12z"/><path d="M14 3.5v4h4M9 12.5h6M9 16h6"/></svg><span>ヒアリング回答</span></button>
       <button class="menu-item dc-only-menu" type="button" data-menu-tab="about"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.01"/></svg><span>このアプリについて</span></button>
       <button id="copyAppLink" class="menu-item" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg><span>リンクをコピー</span></button>
       <button id="myNameLabel" class="menu-item" type="button" title="自分の名前（担当者名の自動入力）"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></svg><span>名前を設定</span></button>
@@ -494,6 +495,15 @@
         <h2>ゴミ箱</h2>
         <p class="trash-lead">削除した訪問先と完了報告は、ここに7日間残ります。7日経つと完全に削除されます。それまでは「元に戻す」で元の場所に戻せます。</p>
         <div id="trashList"></div>
+      </div>
+    </div>
+
+    <!-- ヒアリング回答（右上の三本線メニューから開く）：制作ヒアリングシートで送られた回答 -->
+    <div id="tab-hearings" class="tab-panel hidden">
+      <div class="card trash">
+        <h2>ヒアリング回答</h2>
+        <p class="trash-lead">制作ヒアリングシートで送られた回答です。新しい順に並びます。</p>
+        <div id="hearingList"><p class="empty">読み込んでいます…</p></div>
       </div>
     </div>
 
