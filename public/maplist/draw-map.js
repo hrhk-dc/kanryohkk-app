@@ -77,8 +77,7 @@
       <div class="drawmap-catch" hidden></div>
       <div class="mapfull-top"><span class="mapfull-title">地図から探す</span><button type="button" class="mapfull-x" aria-label="閉じる">${ic('x')}</button></div>
       <form class="drawmap-find">
-        <input type="search" class="drawmap-q" placeholder="住所・地名で探して移動" autocomplete="off" aria-label="住所・地名">
-        <button type="submit" class="btn small">${ic('search')}移動</button>
+        <input type="search" class="drawmap-q" placeholder="住所・地名を入れて検索" autocomplete="off" enterkeyhint="search" aria-label="住所・地名">
         <button type="button" class="btn small" data-dm="here">${ic('gps')}現在地</button>
       </form>
       <p class="drawmap-hint"></p>

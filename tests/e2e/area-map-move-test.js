@@ -39,7 +39,8 @@ const SHOPS = [
     await page.waitForTimeout(800);
     const center0 = await page.evaluate('1');
     // 住所で検索→移動＋ピン
-    await sh((r) => { const q = r.querySelector('.drawmap-q'); q.value = 'テスト区'; r.querySelector('.drawmap-find').requestSubmit(); });
+    await sh((r) => { const q = r.querySelector('.drawmap-q'); q.value = 'テスト区'; q.focus(); });
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(800);
     ok('住所検索：ピンが立つ', await sh((r) => !!r.querySelector('.dm-pin')));
     const pinPos = await sh((r) => { const p = r.querySelector('.dm-pin').getBoundingClientRect(), m = r.querySelector('.drawmap-map').getBoundingClientRect(); return { dx: Math.abs(p.x + 11 - (m.x + m.width / 2)), dy: Math.abs(p.y + 11 - (m.y + m.height / 2)) }; });
