@@ -855,7 +855,17 @@ document.addEventListener("change", async (e) => {
 let reportReturnTab = null;
 const TAB_NAMES = ["home", "today", "later", "ng", "list", "form", "visits", "stats", "admin", "about", "trash", "docs", "materials", "hearings"];
 const currentTabName = () => TAB_NAMES.find((n) => { const el = document.getElementById(`tab-${n}`); return el && !el.classList.contains("hidden"); }) || null;
+// 移動の履歴（左端スワイプで「直前に開いていた画面」へ戻すため）。いま見ているタブと、その前に見ていたタブを覚える
+let curTabName = "home";
+const tabHist = [];
+window.dcPrevScreen = () => {
+  const ok = (n) => n && n !== "docs" && !!document.getElementById("tab-" + n);
+  if (ok(window.dcViewerFrom)) return window.dcViewerFrom;
+  for (let i = tabHist.length - 1; i >= 0; i--) if (ok(tabHist[i]) && tabHist[i] !== curTabName) return tabHist[i];
+  return "home"; // 履歴が無いときはホーム
+};
 function showTab(name) {
+  if (name === "docs") window.dcViewerFrom = curTabName; // メーカー（全画面ビューア）を開く直前にいた画面
   if (name === "docs" && window.dcOpenMaker && window.dcOpenMaker()) return;   // 請求書・領収書メーカーは、他の資料と同じ全画面ビューアで開く
   if ((name === "stats" || name === "admin") && !isAdmin()) name = "today"; // 集計・管理は管理者のみ
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
@@ -874,6 +884,7 @@ function showTab(name) {
   window.scrollTo(0, 0);
   document.querySelector(".tabs")?.classList.remove("hide");
   layoutNav(true);
+  if (name !== curTabName) { tabHist.push(curTabName); if (tabHist.length > 30) tabHist.shift(); curTabName = name; }
 }
 
 /* ---------- 下のナビの輪郭（ピル＋選択タブの低い丘を1本のSVGパスで） ----------
@@ -4482,7 +4493,7 @@ window.dcVisitBridge = {
     if (href !== "about:blank") { frameShown = true; return; }
     if (!frameShown) return;   // 開く前の空白ページの読み込み完了は無視する
     document.getElementById("docBack")?.click();
-    showTab("home");
+    showTab(window.dcPrevScreen()); // 白い画面のまま残さず、開く直前の画面へ（履歴が無ければホーム）
   });
   function showFrame(src) { scroll.classList.add("hidden"); scroll.innerHTML = ""; setFrameUrl(src); frame.classList.remove("hidden"); setLoading(false); }
   async function renderPdf(url, altUrl) {
@@ -4550,6 +4561,7 @@ window.dcVisitBridge = {
     const type = b.dataset.docType, src = b.dataset.docSrc, fb = b.dataset.docFallback;
     pdfZoom = 1; lastPdf = null; lastImg = null; setZoomUi();
     if (typeof setMenu === "function") setMenu(false);
+    window.dcViewerFrom = curTabName; // ビューアを開く直前にいた画面（閉じたら、ここへ戻る）
     if (type === "link") { window.open(src, "_blank", "noopener"); return; }
     if (type === "tab") { document.getElementById("docBack")?.click(); showTab(src); return; }
     viewer.classList.remove("hidden");
@@ -4852,7 +4864,7 @@ function makerApplyCase() {
   const closeViewer = () => {
     const wasMaker = window.dcMakerOpen && window.dcMakerOpen();
     document.getElementById("docBack")?.click();
-    if (wasMaker) showTab("home");   // 請求書・領収書メーカーは、左端スワイプでホームへ戻る
+    if (wasMaker) showTab(window.dcPrevScreen());   // 請求書・領収書メーカーは、左端スワイプで開く直前の画面へ戻る（履歴が無ければホーム）
   };
   const resetViewerTransform = () => {
     const v = viewerEl(); if (!v) return;
