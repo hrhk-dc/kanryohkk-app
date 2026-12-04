@@ -215,16 +215,19 @@ async function handle(req) {
     out.addressGuess = ad.guess;
     // 5b) 住所が町名・丁目までで番地が無いとき（リンクに住所が書かれていない店のページなど）：
     //     座標のすぐ近く（30m以内）の建物の番地で「◯丁目◯番◯号」まで補う。町名は OSM → Nominatim → 国土地理院の順
-    if (!(parts.address || nm.addressText) && !hasNumber(out.address) && out.lat != null && rev) {
+    //     リンクに住所が書かれていても番地が無い（町名・丁目まで）ときも同じく補う。ただし、補った住所がリンクの住所（県を除く）を含むときだけ使う
+    //     （町が食い違う番地は使わない）。座標が店名・住所から探した目安（番地までではない）のときは、近くの番地は当てにならないので補わない
+    const givenAddr = String(parts.address || nm.addressText || "").replace(/^〒?\s*\d{3}-?\d{4}\s*/, "").replace(/^(東京都|北海道|京都府|大阪府|[^都道府県\d]{2,3}県)/, "").replace(/\s+/g, "");
+    if (!hasNumber(out.address) && out.lat != null && rev && (!givenAddr || !geocoded || geoLevel === "addr")) {
       const near = nearestAddress(nearEls, out.lat, out.lng);
       let gsiTown = "";
       if (!rev.town && budgetLeft() > 3200) { try { gsiTown = await gsiReverseTown(out.lat, out.lng, timedFetch(GSI_MS)); } catch { /* 町名なし */ } }
       const d = detailAddress({ rev, near, gsiTown });
-      if (d) {
+      if (d && (!givenAddr || d.address.includes(givenAddr))) {
         out.address = d.address;
         out.addressSource = `近くの建物の番地から（${d.dist}m・目安）`;
         out.addressGuess = true;
-      } else if (gsiTown && (rev.prefecture || rev.city)) {
+      } else if (!givenAddr && gsiTown && (rev.prefecture || rev.city)) {
         // 番地は取れなかったが、町丁目は国土地理院で分かった
         out.address = [rev.prefecture, rev.city, rev.ward, gsiTown].filter(Boolean).join("");
         out.addressSource = "座標から引いた住所（町丁目は国土地理院）";

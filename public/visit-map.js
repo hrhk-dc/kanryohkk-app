@@ -520,12 +520,12 @@ function renderCard(list, no) {
       </div>
       <button type="button" class="vm-icon-btn sm" data-vm="unsel" aria-label="お店の情報を閉じる">${ic("close")}</button>
     </div>
-    ${editRow(v)}
     <div class="btn-row vm-card-btns">
       ${r.done ? "" : `<button type="button" class="btn small primary" data-vm-report="${h.esc(v.id)}">報告する</button>`}
       ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
       ${demo ? `<a class="btn small pill-plate" href="${h.esc(demo)}" target="_blank" rel="noopener">${ic("globe")}デモサイト</a>` : ""}
-    </div>`;
+    </div>
+    ${editRow(v)}`;
 }
 
 // 簡易編集：時間（10分刻みのダイヤル）・訪問日・詳しく編集。自分が登録した訪問（管理者はすべて）だけ
