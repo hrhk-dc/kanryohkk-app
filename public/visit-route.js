@@ -126,3 +126,11 @@ export function navUrl(pts) {
   if (stops.length > 1) u.searchParams.set("waypoints", stops.slice(0, -1).map(ll).join("|"));
   return u.toString();
 }
+
+/** 片指ズーム（ダブルタップして、2回目で指を離さずドラッグ）。上へ動かすと拡大、下へ動かすと縮小。
+ *  startY：2回目のタップを置いた高さ、y：今の指の高さ。画面の PERPX ピクセルでズーム1段 */
+export const ONE_FINGER_PX_PER_ZOOM = 110;
+export function oneFingerZoom(startZoom, startY, y, min = 5, max = 19) {
+  const z = startZoom + (startY - y) / ONE_FINGER_PX_PER_ZOOM;
+  return Math.min(max, Math.max(min, Math.round(z * 100) / 100));
+}

@@ -7,7 +7,7 @@
 //           /api/ml-geocode（国土地理院 → OpenStreetMap。どちらも無料）で番地・町名まで探す。
 //           市町村までしか分からない店は、ピンを立てず「位置が不明」に出す（市の真ん中に重なって、番号が隠れるのを防ぐ）。
 //           一度わかった位置は、この端末に覚えておく。
-import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl } from "./visit-route.js";
+import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl, oneFingerZoom } from "./visit-route.js";
 import { geocodeJpAddress, withArea } from "./jp-geocode.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -193,6 +193,49 @@ function findPos(v, h) {
   pending.set(key, p);
   p.finally(() => setTimeout(() => pending.delete(key), 0));
   return p;
+}
+
+// ---------- 片指ズーム：ダブルタップして、2回目は指を離さずに上下へドラッグ（上＝拡大、下＝縮小） ----------
+// ピンチ（2本指）・＋／−ボタンとは別の操作。2本目の指が触れたら片指ズームはやめる。ドラッグせずに離したときは1段拡大（ダブルタップ）
+function bindOneFingerZoom(el) {
+  if (!el) return;
+  let last = null, g = null; // last：直前のタップ / g：片指ズーム中の状態
+  const pt = (e) => e.touches[0] || e.changedTouches[0];
+  el.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) { last = null; g = null; return; } // 2本指はピンチにまかせる
+    if (e.target.closest && e.target.closest(".leaflet-marker-icon, .vm-icon-btn")) { last = null; return; }
+    const t = e.touches[0], now = Date.now();
+    if (last && now - last.t < 320 && Math.hypot(t.clientX - last.x, t.clientY - last.y) < 36 && S.map) {
+      const r = el.getBoundingClientRect();
+      g = { y: t.clientY, z: S.map.getZoom(), moved: false, at: S.map.containerPointToLatLng([t.clientX - r.left, t.clientY - r.top]), x: t.clientX, sy: t.clientY };
+      last = null;
+      e.preventDefault(); e.stopPropagation(); // 地図が指についてくる（ドラッグ）動きにしない
+    }
+  }, { capture: true, passive: false });
+  el.addEventListener("touchmove", (e) => {
+    if (!g) return;
+    if (e.touches.length !== 1) { g = null; return; }
+    e.preventDefault(); e.stopPropagation();
+    const t = e.touches[0];
+    if (!g.moved && Math.hypot(t.clientX - g.x, t.clientY - g.sy) < 8) return; // 指の揺れは無視
+    g.moved = true;
+    S.map.setZoomAround(g.at, oneFingerZoom(g.z, g.y, t.clientY, S.map.getMinZoom(), S.map.getMaxZoom()), { animate: false });
+  }, { capture: true, passive: false });
+  const end = (e) => {
+    if (g) {
+      const was = g; g = null;
+      e.preventDefault(); e.stopPropagation();
+      if (!was.moved && S.map) S.map.setZoomAround(was.at, Math.min(S.map.getMaxZoom(), was.z + 1)); // ふつうのダブルタップ：1段拡大
+      else if (S.map) S.map.setZoom(Math.round(S.map.getZoom() * 4) / 4); // 止めたところで、きれいな倍率にそろえる
+      return;
+    }
+    if (e.type === "touchend" && e.touches.length === 0 && e.changedTouches.length === 1) {
+      const t = e.changedTouches[0];
+      last = { t: Date.now(), x: t.clientX, y: t.clientY };
+    }
+  };
+  el.addEventListener("touchend", end, { capture: true, passive: false });
+  el.addEventListener("touchcancel", () => { g = null; last = null; }, { capture: true });
 }
 
 // ---------- 画面 ----------
@@ -774,11 +817,13 @@ export async function openVisitMap(ctx) {
   S.map = L.map($("#vmMap"), {
     zoomControl: false, attributionControl: false, minZoom: 5, maxZoom: 19,
     zoomSnap: 0.25, zoomDelta: 1, wheelPxPerZoomLevel: 90, tapTolerance: 18, bounceAtZoomLimits: false,
+    doubleClickZoom: false, // ダブルタップは下の片指ズームが受け持つ（離したら1段拡大）
   });
   L.control.attribution({ prefix: false, position: "topright" }).addTo(S.map);
   L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR, updateWhenZooming: false, keepBuffer: 4 }).addTo(S.map);
   S.layer = L.layerGroup().addTo(S.map);
   S.map.setView([35.68, 139.76], 11);
+  bindOneFingerZoom($("#vmMap"));
   S.map.on("click", () => { if (S.sel) { S.sel = null; render(); } else if (S.sheetOpen) setSheet(false); });
   render();
   if (!S.resolving) S.fitted = true;
