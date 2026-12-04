@@ -3437,12 +3437,12 @@ function renderToday() {
   refreshSchedOptions();
   const pF = $("#schedPerson").value, iF = $("#schedIndustry").value, stF = $("#schedStatus").value;
   $("#schedClear").classList.toggle("hidden", pF === "__me" && !iF && !stF);
-  $("#todayTitle").textContent = schedMode === "pick" ? `${fmtDateJa(day)}の予定` : `${dayWord}の予定（${fmtDateJa(day)}）`;
+  $("#todayTitle").textContent = schedMode === "pick" ? `${fmtDateJa(day)}の予定` : `${dayWord}の予定`; // 日付は見出しの括弧に入れず、下の件数の行に出す（括弧の入れ子をやめた）
   const mine = schedVisits();
   const who = schedWho(pF);
   const route = mapsDirUrl(mine);
   $("#todayVisits").innerHTML = mine.length
-    ? `<p class="hint">${who}訪問 ${mine.length}件（報告済み ${mine.filter((v) => visitStatus(v).done).length}件）</p>` +
+    ? `<p class="hint">${schedMode === "pick" ? "" : `${fmtDateJa(day)}・`}${who}訪問 ${mine.length}件（報告済み ${mine.filter((v) => visitStatus(v).done).length}件）</p>` +
       mine.map((v) => visitMiniHtml(v)).join("") +
       (route ? `<div class="btn-row"><a class="btn" href="${esc(route)}" target="_blank" rel="noopener">${ic("route")}この予定のルートをGoogleマップで開く</a></div>` : "")
     : `<p class="empty">${esc(dayWord)}の${esc(who)}訪問予定はありません${pF === "__me" && !myName ? "<br><small>右上の三本線メニューの「名前を設定」で自分の名前を固定すると、自分の予定が表示されます</small>" : ""}${pF || iF || stF ? "<br><small>絞り込みを変えると、ほかの予定も見られます</small>" : ""}</p>`;

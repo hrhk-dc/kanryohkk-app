@@ -772,7 +772,7 @@ label { color: var(--sub); }
 .pc-chip b { color: var(--text); }
 
 /* フィルター（担当・業種・状態）：ガラスのピルに、薄いグラデーションの枠 */
-.sched-filters select, .tool-row select {
+.sched-filters select, .tool-row select, .filter-row select {
   border-radius: 999px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23d0d0d8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center / 12px 8px,
     linear-gradient(var(--card-solid), var(--card-solid)) padding-box,
@@ -2333,3 +2333,25 @@ button.home-bar-cell:active { transform: scale(.97); }
 .ph-x { display: flex; align-items: center; justify-content: center; padding: 0; }
 .doc-back { display: inline-flex; align-items: center; gap: 4px; }
 .doc-back .ic { width: 16px; height: 16px; }
+
+/* ---------- v207 デザインの見直し ----------
+   ・ホームの数字バー：4列だと右にはみ出し、ラベルが9pxで読めなかったので、2列にして文字を大きくした
+   ・押しやすさ：小さいボタン・切り替え・絞り込みの高さを 40〜44px に（スマホで押し間違えない大きさ）
+   ・下のタブの文字を 9.5px → 11px（決まりの下限）
+   ・訪問リストの日付切り替え：4つのボタンの文字が縁に触れないように
+   ・絞り込みの選択（後日訪問など）を、予定・報告一覧と同じ「虹色の縁のピル」に揃えた */
+.home-bar.four { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.home-bar.four .home-bar-cell { padding: 12px 8px; min-width: 0; }
+.home-bar.four .home-bar-num { font-size: 22px; }
+.home-bar.four .home-bar-label { font-size: 11.5px; white-space: normal; line-height: 1.35; letter-spacing: 0; }
+@media (max-width: 420px) { #mainNav .tab { font-size: 11px; letter-spacing: -.03em; } }
+.btn.small { min-height: 40px; }
+.seg-btn { min-height: 42px; }
+#visitDaySeg .seg-btn { font-size: 13px; padding: 9px 4px; white-space: nowrap; }
+.sched-filters select, .tool-row select, .filter-row select { min-height: 44px; }
+.filter-row select { padding: 10px 34px 10px 14px; font-size: 14px; }
+.mini-sub, .hint { line-height: 1.55; }
+.ng-row .row-actions, .later-row .row-actions { margin-top: 2px; }
+#visitDaySeg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-radius: 26px; }
+#visitDaySeg .seg-btn { font-size: 14px; padding: 9px 6px; }
+#mapViewBtn { min-height: 40px; }
