@@ -1167,6 +1167,7 @@
   function addVisit(id) {
     const s = findIn(state.pool, id) || findShop(id);
     if (!s || inVisit(id) || !keepable(s)) return;   // チェーン・サイトのある店は訪問予定にも入れない
+    if (isRegistered(s)) { toast('この店は、すでに登録されています（訪問予定・後で訪問・完了報告・訪問NGのどれか）'); renderAll(); return; }   // 別の登録番号で同じ店を重ねて入れない
     D.visits.add(stripScores(s), state.date)
       .then(() => toast('訪問予定に追加しました'))
       .catch((e) => toast((e && e.message) || '訪問予定に追加できませんでした。もう一度お試しください'));
