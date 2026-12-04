@@ -131,6 +131,8 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); };
+// 訪問フォームの「訪問日」の初期値：18時より前は今日、18時以降は翌日（端末の現在時刻で判定）
+const defaultVisitDate = (now = new Date()) => { const d = new Date(now); if (d.getHours() >= 18) d.setDate(d.getDate() + 1); return ymd(d); };
 // 時刻はすべて24時間表記（14時30分・09時）。値は "HH:MM"（0〜23時）で保存されている
 const fmtHour = (v) => {
   const m = /^(\d{1,2}):(\d{2})/.exec(v || "");
@@ -667,7 +669,7 @@ function applyAccess() {
   if (!ok && !$("#tab-trash").classList.contains("hidden")) showTab("today");
   if (!isAdmin() && (!$("#tab-admin").classList.contains("hidden") || !$("#tab-stats").classList.contains("hidden"))) showTab("today");
   if (!ok) { stopData(); renderPending(); return; }
-  if (!$("#visitDate").value) $("#visitDate").value = tomorrow();
+  if (!$("#visitDate").value) $("#visitDate").value = defaultVisitDate();
   if (!$("#visitFilterDate").dataset.init) { $("#visitFilterDate").value = tomorrow(); $("#visitFilterDate").dataset.init = "1"; }
   if (!dataLoaded) { dataLoaded = true; subscribe(); }
   if (isAdmin()) renderMembers();
@@ -1851,7 +1853,7 @@ function resetVisitForm() {
   $("#saveLater").textContent = "後日訪問リストに入れる";
   $("#cancelVisitEdit").classList.add("hidden");
   clearError($("#visitError"));
-  $("#visitDate").value = tomorrow();
+  $("#visitDate").value = defaultVisitDate();
   renderVisitRows();
 }
 
@@ -2625,7 +2627,7 @@ function beginVisitEdit(v) {
   editingVisitId = v.id;
   editingLater = isLaterVisit(v);
   visitRows = [toValues(v.items)];
-  $("#visitDate").value = v.visitDate || tomorrow();
+  $("#visitDate").value = v.visitDate || defaultVisitDate();
   $("#visitFormTitle").textContent = editingLater ? "後日訪問の訪問先を編集" : "訪問先を編集";
   $("#saveVisits").textContent = editingLater ? "訪問日を決めて保存" : "更新する";
   $("#saveLater").textContent = editingLater ? "後日訪問リストのまま更新" : "後日訪問リストに入れる";
