@@ -8,7 +8,7 @@
 //           市町村までしか分からない店は、ピンを立てず「位置が不明」に出す（市の真ん中に重なって、番号が隠れるのを防ぐ）。
 //           一度わかった位置は、この端末に覚えておく。
 import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl, oneFingerZoom } from "./visit-route.js";
-import { geocodeJpAddress, withArea } from "./jp-geocode.js";
+import { geocodeJpAddress, withArea, sameMuni } from "./jp-geocode.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -129,7 +129,12 @@ async function lookupAddr(addr, area) {
     throw e;
   }
 }
-const lookupText = async (q) => { const j = await postGeocode({ q }); return j ? asPos(j, j.level === "addr" ? "addr" : j.level || "city") : null; };
+// 店名＋地域で探すとき：結果の地名が、登録された地域（県・市区）と食い違えば採用しない（同じ名前の別の街の店に立たないように）
+const lookupText = async (q, area = "") => {
+  const j = await postGeocode({ q });
+  if (!j || (area && !sameMuni(j.label, area))) return null;
+  return asPos(j, j.level === "addr" ? "addr" : j.level || "city");
+};
 
 const posKey = (v, h) => {
   const url = normUrl(h.mapsUrlOf(v)), addr = h.addrText(v).trim();
@@ -183,7 +188,7 @@ function findPos(v, h) {
     }
     // 3) 住所が無いときは、店名＋地域で探す
     if (rank(best) < 2 && !addrs.length && q) {
-      try { const c = await geoQ(() => lookupText(q)); take(c); note("店名", c); }
+      try { const c = await geoQ(() => lookupText(q, h.placeOf(v))); take(c); note("店名", c); }
       catch { failed = true; note("店名", null, true); }
     }
     if (rank(best) < 2 && url) { const c = coordsFromMapsUrl(url, true); if (c) take({ ...c, level: "view", approx: true }); } // 通信できなくても、リンクの地図の中心なら分かる

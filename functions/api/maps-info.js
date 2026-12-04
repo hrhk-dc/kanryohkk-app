@@ -13,7 +13,7 @@ import { expandMapsUrl, isMapsUrl } from "../../lib/maps-url.js";
 import { quickInfo, parseMapsUrl, pickShop, industryOfLookup, splitNameAndAddress, splitAddress, composeAddress, resolveName } from "../../lib/maps-lookup.js";
 import { geocodeOsm, reverseAddressOsm } from "../../lib/nominatim.js";
 import { cachedSearch } from "../../lib/search-cache.js";
-import { osmLevel, levelRank } from "../../lib/jp-geocode.js";
+import { osmLevel, levelRank, sameMuni } from "../../lib/jp-geocode.js";
 import { geocodeJpAddress as gsiGeocode } from "../../public/jp-geocode.js";
 import { hoursFromWebsite } from "../../lib/shop-hours.js";
 import { withInfoLines, findNamedPlace, infoOfPlace, nominatimNamedPlace, hoursOfTags } from "../../lib/hours-finder.js";
@@ -104,7 +104,8 @@ async function handle(req) {
         try {
           if (!geocoded && tries.indexOf(q) > 0) await pause(1100); // Nominatim は1秒に1回まで
           const g = await cachedSearch({ cache, key: `https://cache.local/nominatim-q/v1?q=${encodeURIComponent(q)}`, run: () => geocodeOsm(q, timedFetch(NOMINATIM_MS)) }, hits);
-          if (g.data && Number.isFinite(g.data.lat)) {
+          // 店名だけで探すと、同じ名前の別の街の店に当たる（戸田市の店が板橋区に立つ）。リンクの住所の市区町村と食い違う結果は採用しない
+          if (g.data && Number.isFinite(g.data.lat) && sameMuni(g.data.label, parts.address)) {
             out.lat = g.data.lat; out.lng = g.data.lng; geocoded = true;
             geoLevel = osmLevel(g.data.kind);
             if (q === addrArea && geoLevel === "addr") geoLevel = "town";
