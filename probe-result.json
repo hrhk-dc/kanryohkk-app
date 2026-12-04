@@ -1,0 +1,24 @@
+[
+ {
+  "name": "魚屋路 西台駅南店",
+  "status": "own",
+  "url": "https://www.skylark.co.jp/totoyamichi/?utm_source=tt&utm_medium=gmb&utm_campaign=brandtop-Tokyo",
+  "via": "google"
+ },
+ {
+  "name": "salt moon",
+  "status": "unknown",
+  "why": "http 400"
+ },
+ {
+  "name": "川上青果 ベジ太郎",
+  "status": "unknown",
+  "why": "同じ店が見つからない"
+ },
+ {
+  "name": "136キッチン",
+  "status": "none",
+  "url": "",
+  "via": "google"
+ }
+]
