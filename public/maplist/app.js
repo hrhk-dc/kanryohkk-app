@@ -837,6 +837,43 @@
     }
   }
 
+  // 「地図から探す」：描いた円（中心と半径）の中の店を、いつもと同じ検索（OSM/Overpass・無料。チェーンとサイトのある店は除外）で探して、提案リストに出す
+  const DRAW_MAX_M = 10000;   // サーバーの検索は半径10kmまで
+  const radiusLabel = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(/\.0$/, '')}km` : `${Math.round(m / 10) * 10}m`);
+  let circleBusy = false;
+  async function searchCircle(c) {
+    if (circleBusy || !c) return;
+    circleBusy = true;
+    const go0 = root.querySelector('[data-dm="go"]');
+    if (go0) { go0.disabled = true; go0.dataset.html = go0.innerHTML; go0.textContent = '探しています…'; }
+    try {
+      const radiusM = Math.min(DRAW_MAX_M, Math.max(100, Math.round(c.radiusM)));
+      if (c.radiusM > DRAW_MAX_M) toast('広すぎるので、半径10kmの範囲で探します');
+      const center = { lat: c.lat, lng: c.lng };
+      const args = { center, radius: radiusM, town: false, viewport: null, category: 'all' };
+      const { shops: raw, hasMore } = await D.searchShops({ ...args, page: 1 });
+      const blocked = new Set(state.blocks.map((b) => b.id));
+      state.pool = raw.filter((s) => keepable(s) && !blocked.has(s.id)).map(withScores);
+      state.searchArgs = args;
+      state.nextPage = 2;
+      state.hasMore = hasMore && 1 < MAX_PAGES;
+      state.poolKey = JSON.stringify({ ver: POOL_VER, circle: [+center.lat.toFixed(5), +center.lng.toFixed(5), radiusM], category: 'all', date: state.date });
+      state.poolDay = todayJst();
+      state.snap = { area: '地図で描いた円', radius: radiusLabel(radiusM) };
+      state.openOnly = true;
+      state.expanded = new Set();
+      state.pSort = 'dist';     // 検索結果は近い順から（ピンは「地図で見る」で番号つきで出る）
+      state.pView = 'list';
+      if (window.MLDrawMap) window.MLDrawMap.close();
+      go('proposal');
+      saveUiSoon();
+    } catch (e) {
+      toast(e && e.message ? e.message : '取得に失敗しました。時間をおいてもう一度お試しください');
+      const g = root.querySelector('[data-dm="go"]');
+      if (g) { g.disabled = false; g.innerHTML = g.dataset.html || 'この範囲で探す'; }
+    } finally { circleBusy = false; }
+  }
+
   // 「追加で20件を見る」：同じ条件で次のページを取り、候補と提案に足す（自動では取りに行かない）
   async function loadMore() {
     if (!state.hasMore || !state.searchArgs || !state.pool.length) return;
@@ -1359,7 +1396,7 @@
       if (!window.MLDrawMap) {
         await new Promise((res) => { const s = document.createElement('script'); s.src = '/maplist/draw-map.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); });
       }
-      if (window.MLDrawMap) window.MLDrawMap.open({ center: state.area.lat != null ? { lat: state.area.lat, lng: state.area.lng } : null });
+      if (window.MLDrawMap) window.MLDrawMap.open({ center: state.area.lat != null ? { lat: state.area.lat, lng: state.area.lng } : (state.userPos || null), onCircle: searchCircle });
       else toast('地図を読み込めませんでした');
     },
     'map-pick': (el) => selectShop(el.dataset.id, true),
