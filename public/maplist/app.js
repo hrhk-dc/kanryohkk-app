@@ -837,6 +837,32 @@
     }
   }
 
+  // 地図から探す：描いた円の中心・半径(m)で検索する入口（円を作る画面は別担当。そこから window.MaplistCircle.search({lat,lng}, radiusM) を呼ぶ）
+  // 検索・除外（keepable）・点数づけ・ブロック・提案の一覧と地図・訪問/後日訪問への登録は、今のマップリストの流れをそのまま使う
+  async function searchCircle(center, radiusM) {
+    const lat = Number(center && center.lat), lng = Number(center && center.lng), r = Math.round(Number(radiusM));
+    if (!isFinite(lat) || !isFinite(lng) || !(r > 0)) throw new Error('円の中心と半径が正しくありません');
+    const meters = Math.min(r, 10000);   // サーバー側の上限（10km）に合わせる
+    const args = { center: { lat, lng }, radius: meters, town: false, viewport: null, category: 'all' };
+    const { shops: raw, hasMore } = await D.searchShops({ ...args, page: 1 });
+    const blocked = new Set(state.blocks.map((b) => b.id));
+    state.pool = raw.filter((s) => keepable(s) && !blocked.has(s.id)).map(withScores);
+    state.searchArgs = args;
+    state.nextPage = 2;
+    state.hasMore = hasMore && 1 < MAX_PAGES;
+    state.poolKey = JSON.stringify({ ver: POOL_VER, mode: 'circle', where: [lat, lng], radius: meters, category: 'all', date: state.date });
+    state.poolDay = todayJst();
+    const label = meters >= 1000 ? `${Math.round(meters / 100) / 10}km` : `${meters}m`;
+    state.snap = { area: '地図で囲んだ範囲', radius: label };
+    state.openOnly = true;
+    state.expanded = new Set();
+    state.pSort = 'dist';
+    go('proposal');
+    saveUiSoon();
+    return { count: state.pool.length, hasMore: state.hasMore };
+  }
+  window.MaplistCircle = { search: searchCircle };
+
   // 「追加で20件を見る」：同じ条件で次のページを取り、候補と提案に足す（自動では取りに行かない）
   async function loadMore() {
     if (!state.hasMore || !state.searchArgs || !state.pool.length) return;
