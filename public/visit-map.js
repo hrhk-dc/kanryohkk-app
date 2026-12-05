@@ -560,9 +560,9 @@ function renderCard(list, no) {
       ${r.done ? "" : `<button type="button" class="btn small primary" data-vm-report="${h.esc(v.id)}">報告する</button>`}
       ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
       ${demo ? `<a class="btn small pill-plate" href="${h.esc(demo)}" target="_blank" rel="noopener">${ic("globe")}デモサイト</a>` : ""}
-      ${S.ctx.savePin && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-fixpin="${h.esc(v.id)}">${ic("pin")}ピン位置修正${r.pos?.fixed ? "（修正済み）" : ""}</button>` : ""}
+      ${S.ctx.savePin && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate${r.pos?.fixed ? " is-fixed" : ""}" data-vm-fixpin="${h.esc(v.id)}"${r.pos?.fixed ? ' aria-label="ピン位置修正（修正済み）"' : ""}>${ic("pin")}ピン位置修正</button>` : ""}
       ${!r.done && S.ctx.moveLater && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-later="${h.esc(v.id)}">${ic("clock")}後日訪問</button>` : ""}
-      ${S.ctx.setHidden && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-hide="${h.esc(v.id)}">${ic("eyeoff")}このピンを非表示</button>` : ""}
+      ${S.ctx.setHidden && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-hide="${h.esc(v.id)}">このピンを非表示</button>` : ""}
     </div>
     ${editRow(v)}`;
 }

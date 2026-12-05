@@ -2440,3 +2440,9 @@ body.nav-hidden .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 .vm-sets, .vm-kinds { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; box-sizing: border-box; }
 .vm-sets::-webkit-scrollbar, .vm-kinds::-webkit-scrollbar { display: none; }
 .vm-sets .seg-btn, .vm-kinds .seg-btn { flex: 1 0 auto; white-space: nowrap; }
+
+/* 店舗カードのボタン：3つ＋3つの2段に収める（押しやすさは36px以上の高さを保つ） */
+.vm-card-btns { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vm-card-btns .btn, .vm-card-btns .pill-plate { display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: 40px; padding: 6px 2px; font-size: 12px; letter-spacing: 0; white-space: nowrap; text-align: center; }
+.vm-card-btns .btn .ic { flex: none; width: 14px; height: 14px; margin-right: 3px; }
+.vm-card-btns .is-fixed { box-shadow: 0 0 0 1.5px rgba(0, 229, 255, .6); }
