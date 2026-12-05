@@ -567,3 +567,8 @@ button:disabled { opacity: .45; cursor: default; }
 .drawmap-find .ic { width: 16px; height: 16px; margin-right: 4px; }
 .drawmap .leaflet-top { top: calc(116px + env(safe-area-inset-top)); }
 .dm-pin { display: block; width: 22px; height: 22px; border-radius: 50%; background: #FF2E88; box-shadow: 0 0 0 3px #fff, 0 0 14px rgba(255, 46, 136, .7); }
+
+/* 同じ店が別案件でも入っている（赤み＝要確認） */
+.dup-flag { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: rgba(255, 90, 120, .16); color: #ff9db0; font-size: 13px; font-weight: 700; line-height: 1.5; }
+.dup-flag .ic { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.card.visit.dup { box-shadow: inset 0 0 0 1.5px rgba(255, 90, 120, .55); }

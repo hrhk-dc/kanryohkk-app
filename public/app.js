@@ -2669,7 +2669,9 @@ function renderVisitList() {
       </span>` : "";
     const caseTag = v.caseNo ? `<span class="case-no case-pick${currentCase() && currentCase().caseNo === v.caseNo ? " sel" : ""}" data-case-pick="${esc(v.caseNo)}" data-case-shop="${esc(shopOf(v) || "")}">${esc(v.caseNo)}</span>` : "";
     const st = visitStatus(v);
-    html += `<div class="visit-item${st.done ? " is-done" : ""}">
+    const dupFlag = dupFlagHtml(v);
+    html += `<div class="visit-item${st.done ? " is-done" : ""}${dupFlag ? " dup-visit" : ""}">
+      ${dupFlag}
       <div class="report-head"><p class="report-title">${esc(cleanName(title) || title)}</p><span class="btn-row" style="margin:0;align-items:center">${caseTag}</span></div>
       <p class="visit-sub">${when}${moveBtns}</p>
       <div class="tags">${tags}</div>
@@ -3386,11 +3388,13 @@ function visitMiniHtml(v, opts = {}) {
   const st = visitStatus(v);
   const maps = (v.items || []).find((i) => i.type === "maps" && i.value)?.value;
   const time = (v.items || []).find((i) => i.type === "time" && i.value)?.value;
-  return `<div class="mini-row">
+  const dupFlag = dupFlagHtml(v);
+  return `<div class="mini-row${dupFlag ? " dup-row" : ""}">
     <div class="mini-main">
       <div class="mini-title">${time ? `<b>${esc(fmtHour(time))}</b>` : ""}${opts.showDate ? `<span class="mini-date">${esc(fmtDateJa(v.visitDate))}</span>` : ""}${v.caseNo ? `<span class="case-no case-pick${currentCase() && currentCase().caseNo === v.caseNo ? " sel" : ""}" data-case-pick="${esc(v.caseNo)}" data-case-shop="${esc(shopOf(v) || "")}">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
       <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
       ${memoHtml(v)}
+      ${dupFlag}
     </div>
     <div class="btn-row" style="margin:0">${st.html}
       ${maps ? `<a class="btn small pill-plate" href="${esc(maps)}" target="_blank" rel="noopener">地図</a>` : ""}
@@ -3609,18 +3613,25 @@ function dupVisitsOfRow(row) {
   //  ・後日訪問リストにあるもの：今までどおり出す
   //  ・「以前訪問済み」：完了報告済み（visitStatus の done）の案件がある時だけ。過去分がすべて未報告なら出さない
   //  ・「すでに訪問リストに登録されています」：予定タブに入っている（後日訪問ではなく、訪問日がある）時だけ
-  return findDupVisits(mapsField ? val(mapsField.id) : "", val("shopName"), val("city") || val("ward")).filter((v) => {
+  const base = findDupVisits(mapsField ? val(mapsField.id) : "", val("shopName"), val("city") || val("ward")).filter((v) => {
     if (isNgVisit(v) || isLaterVisit(v)) return true;
     if (wasVisited(v)) return visitStatus(v).done;
     return !!v.visitDate;
   });
+  // 店名だけでなく、座標・住所・リンクも組み合わせて、予定に入っている同じ店を探す（提案リストの除外と同じ判定）
+  const mapsUrl = mapsField ? val(mapsField.id) : "";
+  const me = { id: "", placeId: "", name: val("shopName"), address: val("address") || [val("prefecture"), val("city"), val("ward")].filter(Boolean).join(""), lat: null, lng: null, url: mapsUrl ? normMapsUrl(mapsUrl) : "" };
+  const pos = coordOfUrl(mapsUrl); if (pos) { me.lat = pos.lat; me.lng = pos.lng; }
+  const seen = new Set(base.map((v) => v.id));
+  const extra = me.name || me.url ? visits.filter((v) => !seen.has(v.id) && !(editingVisitId && v.id === editingVisitId) && !visitStatus(v).done && sameKnown(me, knownEntry(v))) : [];
+  return base.concat(extra);
 }
 const wasVisited = (v) => visitStatus(v).done || (v.visitDate && v.visitDate < today());
 function dupText(hits) {
   if (!hits.length) return "";
   const v = hits[0];
   const st = visitStatus(v);
-  const head = isNgVisit(v) ? "訪問NGリストに入っています" : isLaterVisit(v) ? "後日訪問リストに入っています" : wasVisited(v) ? "以前訪問済みの店舗です" : "すでに訪問リストに登録されています";
+  const head = isNgVisit(v) ? "訪問NGリストに入っています" : isLaterVisit(v) ? "後日訪問リストに入っています" : wasVisited(v) ? "以前訪問済みの店舗です" : "同じお店がすでにあります（訪問予定に入っています）";
   return `${head}：${v.caseNo || ""}（${v.visitDate ? fmtDateJa(v.visitDate) : "日付未定"}${personOf(v) ? `・${personOf(v)}` : ""}${st.done ? `・結果：${st.result || "報告済み"}` : "・未報告"}）${hits.length > 1 ? ` ほか${hits.length - 1}件` : ""}`;
 }
 /* カードに黄色の警告を出す（リンクを貼った時点・読み取った後の両方で確認） */
@@ -4501,6 +4512,72 @@ async function migrateLaterFromLocal() {
   } catch (e) { console.warn("後で訪問の移行をもう一度行います", e); }
 }
 
+/* ---------- 同じ店の判定（本体の予定・詳細とマップリストで共通） ----------
+   店名だけに頼らず、マップリストID・GoogleマップのURL・座標・住所の市区町村を組み合わせて同じ店か見る（提案リストの除外と同じ決まり） */
+const dupNameKey = (n) => String(n || "").normalize("NFKC").toLowerCase().replace(/[\s・･·\-‐−―ー()（）「」『』\[\]【】,，、.。'’"”“]/g, "").replace(/(本店|支店)$/, "");
+const dupSimilar = (a, b) => {
+  const x = dupNameKey(a), y = dupNameKey(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [sh, lo] = x.length <= y.length ? [x, y] : [y, x];
+  return sh.length >= 3 && lo.includes(sh);
+};
+const dupCity = (a) => { const t = String(a || "").normalize("NFKC"); const m = t.match(/[都道府県]\s*([^\d\s]+?[市区町村])/) || t.match(/^\s*([^\d\s]+?[市区町村])/); return m ? m[1] : ""; };
+const dupDist = (a, b) => {
+  const R = 6371000, r = (x) => (x * Math.PI) / 180;
+  const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+const coordOfUrl = (url) => {
+  const u = String(url || "");
+  const m = u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/);
+  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+};
+// 訪問 → 照合用の手がかり
+function knownEntry(v) {
+  const it = (id) => (v.items || []).find((i) => i.id === id);
+  let shop = null;
+  try { shop = it("ml_shop")?.value ? JSON.parse(it("ml_shop").value) : null; } catch (e) { shop = null; }
+  const pin = it("address")?.pin;
+  let pos = shop && Number.isFinite(shop.lat) && Number.isFinite(shop.lng) ? { lat: shop.lat, lng: shop.lng } : null;
+  if (!pos && pin && Number.isFinite(pin.lat) && Number.isFinite(pin.lng)) pos = { lat: pin.lat, lng: pin.lng };
+  const mapsUrl = (v.items || []).find((i) => i.type === "maps" && i.value)?.value || "";
+  if (!pos) pos = coordOfUrl(mapsUrl);
+  return { id: v.id, placeId: it("ml_placeId")?.value || "", name: it("shopName")?.value || (shop && shop.name) || "", address: it("address")?.value || (shop && shop.address) || "", lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, url: mapsUrl ? normMapsUrl(mapsUrl) : "" };
+}
+function sameKnown(a, b) {
+  if (a.placeId && b.placeId && a.placeId === b.placeId) return true;
+  if (a.url && b.url && a.url === b.url) return true;
+  const ap = Number.isFinite(a.lat) && Number.isFinite(a.lng), bp = Number.isFinite(b.lat) && Number.isFinite(b.lng);
+  const sim = dupSimilar(a.name, b.name);
+  if (ap && bp) { const d = dupDist(a, b); return d <= 25 || (d <= 150 && sim); }
+  if (!sim) return false;
+  const c1 = dupCity(a.address), c2 = dupCity(b.address);
+  return !(c1 && c2 && c1 !== c2);
+}
+// 予定に入っている案件（後日訪問・訪問NG・報告済みは除く）。同じ店が別の案件でも入っているものを探す
+let _dupKey = null, _dupMap = new Map();
+function dupMap() {
+  const key = visits;
+  if (_dupKey && _dupKey.v === key && _dupKey.n === key.length && _dupKey.r === reports && _dupKey.rn === reports.length) return _dupMap;
+  const act = visits.filter((v) => !visitStatus(v).done).map((v) => ({ v, k: knownEntry(v) }));
+  const m = new Map();
+  for (let i = 0; i < act.length; i++) {
+    for (let j = i + 1; j < act.length; j++) {
+      if (sameKnown(act[i].k, act[j].k)) {
+        (m.get(act[i].v.id) || m.set(act[i].v.id, []).get(act[i].v.id)).push(act[j].v);
+        (m.get(act[j].v.id) || m.set(act[j].v.id, []).get(act[j].v.id)).push(act[i].v);
+      }
+    }
+  }
+  _dupKey = { v: key, n: key.length, r: reports, rn: reports.length }; _dupMap = m;
+  return m;
+}
+const dupOthersOf = (v) => (v && dupMap().get(v.id)) || [];
+const dupFlagText = (others) => `すでに同じお店が別案件であります：${others.slice(0, 3).map((o) => `${o.caseNo || "案件"}（${o.visitDate ? fmtDateJa(o.visitDate) : "日付未定"}）`).join("、")}${others.length > 3 ? ` ほか${others.length - 3}件` : ""}`;
+const dupFlagHtml = (v) => { const o = dupOthersOf(v); return o.length ? `<p class="dup-flag">${ic("alert")}<span>${esc(dupFlagText(o))}</span></p>` : ""; };
+
 // 訪問NG（本体の訪問NGリストとマップリストの訪問NG一覧は、同じ visits の ml_ng の印を見る）。
 // 店の書類が無ければ NG 専用で作り（ml_ngonly。解除したらゴミ箱へ）、あれば NG の印だけ付ける。ゴミ箱の中なら戻す
 const NG_REASON_ID = "ml_ngreason", NG_ONLY_ID = "ml_ngonly";
@@ -4545,17 +4622,11 @@ window.dcVisitBridge = {
       const addr = itemVal(r.items, "address") || itemVal(r.items, "storeAddress") || "";
       return { id: "r:" + r.id, placeId: "", name: itemVal(r.items, "caseName") || itemVal(r.items, "visitTo") || "", address: addr, lat: null, lng: null };
     }).filter((k) => k.name);
-    return orphans.concat(mlAllVisits.map((v) => {
-      const it = (id) => (v.items || []).find((i) => i.id === id);
-      let shop = null;
-      try { shop = it("ml_shop")?.value ? JSON.parse(it("ml_shop").value) : null; } catch (e) { shop = null; }
-      const pin = it("address")?.pin;
-      let pos = shop && Number.isFinite(shop.lat) && Number.isFinite(shop.lng) ? { lat: shop.lat, lng: shop.lng } : null;
-      if (!pos && pin && Number.isFinite(pin.lat) && Number.isFinite(pin.lng)) pos = { lat: pin.lat, lng: pin.lng };
-      if (!pos) pos = coordOf(it("mapsUrl")?.value);
-      return { id: v.id, placeId: it("ml_placeId")?.value || "", name: it("shopName")?.value || (shop && shop.name) || "", address: it("address")?.value || (shop && shop.address) || "", lat: pos ? pos.lat : null, lng: pos ? pos.lng : null };
-    }));
+    return orphans.concat(mlAllVisits.map((v) => { const k = knownEntry(v); return { id: k.id, placeId: k.placeId, name: k.name, address: k.address, lat: k.lat, lng: k.lng }; }));
   },
+
+  // 同じ店が別の案件でも予定に入っているか（本体の予定・詳細と同じ判定）。戻り値：[{ caseNo, visitDate }]
+  dupOf(id) { const v = bridgeDoc(id); return v ? dupOthersOf(v).map((o) => ({ caseNo: o.caseNo || "", visitDate: o.visitDate || "" })) : []; },
 
   // 訪問NGの一覧（本体の訪問NGリストと同じ。visits の ml_ng の印が付いたもの）。visitsLoaded：訪問の読み込みが済んだか
   ngReady() { return visitsLoaded; },

@@ -730,6 +730,13 @@
   }
 
   // ---------- 訪問リスト・後で訪問 ----------
+  // 同じ店が別の案件でも予定に入っているときの表示（本体の予定・詳細と同じ判定と文面）
+  function dupFlag(id) {
+    const o = D.visits.dupOf(id);
+    if (!o.length) return '';
+    const t = o.slice(0, 3).map((x) => `${x.caseNo || '案件'}（${x.visitDate ? fmtDate(x.visitDate) : '日付未定'}）`).join('、') + (o.length > 3 ? ` ほか${o.length - 3}件` : '');
+    return `<p class="dup-flag">${ic('x')}<span>すでに同じお店が別案件であります：${esc(t)}</span></p>`;
+  }
   function visitCard(it, kind) {
     const s = it.shop;
     const date = it.visitDate;
@@ -743,8 +750,9 @@
       : `<button class="btn" data-act="back-visit" data-id="${s.id}">${ic('back')}訪問予定に戻す</button>
          ${common}
          <button class="btn danger" data-act="remove" data-src="later" data-id="${s.id}">${ic('x')}外す</button>`;
-    return `<article class="card visit">
+    return `<article class="card visit${D.visits.dupOf(s.id).length ? ' dup' : ''}">
       <div class="visit-top">${dateTag}<button class="pill-btn" data-act="pick-date" data-id="${s.id}" data-kind="${kind}">${ic('cal')}日付を変える</button></div>
+      ${dupFlag(s.id)}
       <h3 class="shop-name">${esc(s.name)}</h3>
       <div class="row"><span class="tag">${esc(s.industry)}</span></div>
       <p class="meta">${ic('pin')}<span>${esc(addrText(s))}</span></p>
@@ -1170,7 +1178,7 @@
   function addVisit(id) {
     const s = findIn(state.pool, id) || findShop(id);
     if (!s || inVisit(id) || !keepable(s)) return;   // チェーン・サイトのある店は訪問予定にも入れない
-    if (isRegistered(s)) { toast('この店は、すでに登録されています（訪問予定・後で訪問・完了報告・訪問NGのどれか）'); renderAll(); return; }   // 別の登録番号で同じ店を重ねて入れない
+    if (isRegistered(s)) { toast('同じお店がすでにあります（訪問予定・後で訪問・完了報告・訪問NGのどれか）'); renderAll(); return; }   // 別の登録番号で同じ店を重ねて入れない
     D.visits.add(stripScores(s), state.date)
       .then(() => toast('訪問予定に追加しました'))
       .catch((e) => toast((e && e.message) || '訪問予定に追加できませんでした。もう一度お試しください'));
