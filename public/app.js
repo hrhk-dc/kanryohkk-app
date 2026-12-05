@@ -3502,6 +3502,11 @@ const visitMapCtx = {
     openTimePicker({ value: (v.items || []).find((i) => i.type === "time")?.value || "", title: "訪問予定時刻", onDone: async (val) => res(await saveVisitTime(v, val)) });
   }),
   saveDate: (v, val) => saveVisitDate(v, val),
+  // ピン位置修正：手で直した位置を ml_pin に保存する（最優先。自動の位置決めで上書きしない）
+  savePin: async (v, pos) => {
+    const items = (v.items || []).filter((i) => i.id !== "ml_pin").concat([{ id: "ml_pin", label: "手で直したピン位置", type: "text", value: `${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}` }]);
+    await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+  },
   onEdit: (v) => editVisitFrom(v),
 };
 $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
@@ -4542,6 +4547,8 @@ function knownEntry(v) {
   const pin = it("address")?.pin;
   let pos = shop && Number.isFinite(shop.lat) && Number.isFinite(shop.lng) ? { lat: shop.lat, lng: shop.lng } : null;
   if (!pos && pin && Number.isFinite(pin.lat) && Number.isFinite(pin.lng)) pos = { lat: pin.lat, lng: pin.lng };
+  const fixedM = String((v.items || []).find((i) => i.id === "ml_pin")?.value || "").match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+  if (fixedM) pos = { lat: Number(fixedM[1]), lng: Number(fixedM[2]) };   // 手で直した位置が最優先
   const mapsUrl = (v.items || []).find((i) => i.type === "maps" && i.value)?.value || "";
   if (!pos) pos = coordOfUrl(mapsUrl);
   return { id: v.id, placeId: it("ml_placeId")?.value || "", name: it("shopName")?.value || (shop && shop.name) || "", address: it("address")?.value || (shop && shop.address) || "", lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, url: mapsUrl ? normMapsUrl(mapsUrl) : "" };

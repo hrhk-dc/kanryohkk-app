@@ -9,7 +9,7 @@
 //           一度わかった位置は、この端末に覚えておく。
 import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl, oneFingerZoom } from "./visit-route.js";
 import { geocodeJpAddress, withArea, sameMuni } from "./jp-geocode.js";
-import { pinOfItems } from "./store-info.js";
+import { pinOfItems, pinFixedOfItems } from "./store-info.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -145,6 +145,8 @@ const missMemo = new Map(); // この起動のあいだ、見つからなかっ�
 
 /** 訪問の位置を調べる。すぐ分かるもの（長いリンク・覚えている位置）は同期で返す */
 function knownPos(v, h) {
+  const fx = pinFixedOfItems(v.items); // 手で直した位置が最優先
+  if (fx) return { ...fx, level: "addr", approx: false, fixed: true };
   const w = pinOfItems(v.items); // 書き戻した住所から求めたピン（住所を人が直すまで）
   if (w) return { ...w, level: "addr", approx: false };
   const url = h.mapsUrlOf(v);
@@ -168,6 +170,8 @@ const knownMiss = (v, h) => missMemo.get(posKey(v, h)) || null;
  * why：noaddr＝住所もリンクも無い / rough＝市町村までしか分からない / notfound＝見つからない / error＝通信の失敗
  */
 function findPos(v, h) {
+  const fx = pinFixedOfItems(v.items); // 手で直した位置が最優先（調べ直さない）
+  if (fx) return Promise.resolve({ pos: { ...fx, level: "addr", approx: false, fixed: true } });
   const w = pinOfItems(v.items);
   if (w) return Promise.resolve({ pos: { ...w, level: "addr", approx: false } });
   const key = posKey(v, h);
@@ -532,6 +536,7 @@ function renderCard(list, no) {
       ${r.done ? "" : `<button type="button" class="btn small primary" data-vm-report="${h.esc(v.id)}">報告する</button>`}
       ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
       ${demo ? `<a class="btn small pill-plate" href="${h.esc(demo)}" target="_blank" rel="noopener">${ic("globe")}デモサイト</a>` : ""}
+      ${S.ctx.savePin && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-fixpin="${h.esc(v.id)}">${ic("pin")}ピン位置修正${r.pos?.fixed ? "（修正済み）" : ""}</button>` : ""}
     </div>
     ${editRow(v)}`;
 }
@@ -601,8 +606,53 @@ function renderPins(list) {
       keyboard: false, title: S.ctx.h.shopOf(r.v) || "", riseOnHover: true,
       zIndexOffset: S.sel === r.v.id ? 1000 : 0,
     }).addTo(S.layer);
-    m.on("click", () => select(r.v.id, "pin"));
+    m.on("click", () => { if (!S.fix) select(r.v.id, "pin"); });
   });
+}
+
+// ---------- ピン位置修正：地図を動かして、中心の十字をお店の正しい位置に合わせて「ここで確定」 ----------
+function startFix(id) {
+  const r = S.rows.find((x) => x.v.id === id);
+  if (!r || !S.map) return;
+  S.fix = id;
+  S.root.classList.add("vm-fixing");
+  const L = window.L;
+  if (r.pos) S.map.setView([r.pos.lat, r.pos.lng], Math.max(S.map.getZoom(), 18), { animate: false });
+  let bar = $("#vmFix");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "vmFix"; bar.className = "vm-fix";
+    S.root.appendChild(bar);
+  }
+  bar.innerHTML = `<div class="vm-cross" aria-hidden="true"></div>
+    <div class="vm-fixbar"><b>${S.ctx.h.esc(S.ctx.h.shopOf(r.v) || "お店")}</b><small>地図を動かして、十字をお店の正しい位置に合わせてください</small>
+      <div class="btn-row"><button type="button" class="btn small primary" data-vm="fixok">ここで確定</button><button type="button" class="btn small ghost" data-vm="fixcancel">やめる</button></div></div>`;
+  bar.classList.remove("hidden");
+  void L;
+}
+function endFix() {
+  S.fix = null;
+  S.root && S.root.classList.remove("vm-fixing");
+  const bar = $("#vmFix");
+  if (bar) bar.classList.add("hidden");
+}
+async function confirmFix() {
+  const r = S.rows.find((x) => x.v.id === S.fix);
+  const c = S.map && S.map.getCenter();
+  if (!r || !c) { endFix(); return; }
+  const btn = $('[data-vm="fixok"]'); if (btn) btn.disabled = true;
+  try {
+    await S.ctx.savePin(r.v, { lat: c.lat, lng: c.lng });
+    S.ctx.toast("ピンの位置を直しました");
+  } catch (e) {
+    S.ctx.toast("位置を保存できませんでした。もう一度お試しください");
+    if (btn) btn.disabled = false;
+    return;
+  }
+  const id = r.v.id;
+  endFix();
+  S.sel = id;
+  loadRows();
 }
 
 function sheetH() { const s = $("#vmSheet"); return s ? s.getBoundingClientRect().height : 0; }
@@ -638,8 +688,13 @@ function select(id, pan) {
 
 function onClick(e) {
   if (e.target.matches && e.target.matches(".vm-date-in")) { try { e.target.showPicker && e.target.showPicker(); } catch { /* 端末の標準のまま */ } return; }
-  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-kind],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit]");
+  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-kind],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit],[data-vm-fixpin]");
   if (!t) return;
+  if (S.fix) { // ピン位置修正の最中は、確定・やめる以外は受けない
+    if (t.dataset.vm === "fixok") confirmFix(); else if (t.dataset.vm === "fixcancel") endFix();
+    return;
+  }
+  if (t.dataset.vmFixpin) { startFix(t.dataset.vmFixpin); return; }
   if (t.dataset.vmTime) { editTime(t.dataset.vmTime); return; }
   if (t.dataset.vmEdit) {
     const r = S.rows.find((x) => x.v.id === t.dataset.vmEdit);

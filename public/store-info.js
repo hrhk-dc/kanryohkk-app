@@ -101,6 +101,14 @@ export function pinOfItems(items) {
   return it?.src === "auto" && p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? { lat: p.lat, lng: p.lng } : null;
 }
 
+
+/** 手で直したピン位置（地図の「ピン位置修正」で保存。最優先で、自動の位置決め・調べ直しでは上書きしない）。{ lat, lng } か null */
+export function pinFixedOfItems(items) {
+  const it = (items || []).find((i) => i.id === "ml_pin");
+  const m = it && String(it.value || "").match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+}
+
 /** 保存のとき、項目に印を引き継ぐ。値を人が変えたら「手入力」にする。prev：{value, src, srcUrl, suggest, suggestUrl, pin} */
 export function carryMark(prev, value) {
   if (!prev || !prev.src) return {};
