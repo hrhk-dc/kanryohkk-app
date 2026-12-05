@@ -353,16 +353,22 @@ if ("serviceWorker" in navigator) {
   // 新しい版が公開されたら、開いている画面も自動で最新に切り替える
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!hadController || reloaded) return;
-    // 地図を見ている最中は画面を飛ばさない：閉じてから切り替える（閉じなくても、次の起動時には新しい版になる）
-    if (document.body.classList.contains("vm-open")) {
-      window.addEventListener("dc-vm-closed", () => { reloaded = true; location.reload(); }, { once: true });
-      return;
-    }
+  let reloadPending = false;
+  const doReload = () => {
+    if (reloaded) return;
     reloaded = true;
     try { sessionStorage.setItem("dcReopenTab", curTabName); if (typeof pull !== "undefined" && pull.busy) sessionStorage.setItem("dcReopenToast", "1"); } catch { /* 覚えられなくても続ける */ } // 切り替えの再読み込み後も、いま開いているタブに戻す（ホームへ飛ばさない）
     location.reload();
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloaded) return;
+    // 「下に引っ張って更新」を自分で押した時だけ、すぐ切り替える
+    if (typeof pull !== "undefined" && pull.busy) { doReload(); return; }
+    // 使用中（地図・入力中も）は画面を飛ばさない。アプリを離れた時（別のアプリへ・画面を消した時）か、次の起動時に新しい版へ切り替える
+    if (reloadPending) return;
+    reloadPending = true;
+    try { toast("新しい版があります。アプリを閉じると切り替わります"); } catch { /* 知らせられなくても続ける */ }
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") doReload(); });
   });
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").then((reg) => reg.update()).catch(() => {}));
 }
