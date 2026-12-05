@@ -3519,6 +3519,11 @@ const visitMapCtx = {
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
   },
   moveLater: (v) => moveVisitToLater(v),
+  // ピンの非表示：表示だけの印（ml_hide）を付け外しする。訪問データ・予定・報告は変えない
+  setHidden: async (v, on) => {
+    const items = (v.items || []).filter((i) => i.id !== "ml_hide").concat(on ? [{ id: "ml_hide", label: "地図で非表示", type: "text", value: "1" }] : []);
+    await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+  },
   onEdit: (v) => editVisitFrom(v),
 };
 $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));

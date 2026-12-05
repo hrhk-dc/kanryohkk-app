@@ -22,6 +22,11 @@ const KINDS = [["all", "全て"], ["food", "飲食"], ["other", "その他"]];
 const SPECS = [["all", "ピン全て"], ["nospec", "時間指定なし"], ["spec", "時間指定のみ"]];
 // 完了報告済みの訪問は、地図（一覧・番号・ピン・件数）に出さない
 const active = (v, h) => !h.isDone(v);
+// 非表示ピン：訪問に ml_hide の印を付けるだけ（表示だけの状態。開き直しても残る）。保存の反映待ちの間は S.hidOv で先に切り替える
+const hideMark = (v) => (v.items || []).some((i) => i.id === "ml_hide" && String(i.value) === "1");
+const isHidden = (v) => (S.hidOv && S.hidOv.has(v.id) ? S.hidOv.get(v.id) : hideMark(v));
+const shown = (v, h) => active(v, h) && !isHidden(v);
+const hiddenList = (h) => { const m = new Map(); for (const st of S.sets || []) for (const v of st.list || []) if (active(v, h) && isHidden(v)) m.set(v.id, v); return [...m.values()]; };
 const isFood = (v, h) => (h.industryOf ? h.industryOf(v) : "") === "飲食店";
 const specOk = (k, v, h) => k === "all" || (k === "spec" ? !!(h.specOf && h.specOf(v)) : !(h.specOf && h.specOf(v)));
 const kindOk = (k, v, h) => k === "all" || (k === "food" ? isFood(v, h) : !isFood(v, h));
@@ -40,6 +45,7 @@ const IC = {
   cal: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   pinq: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><path d="M10.2 8.6a1.9 1.9 0 113 1.5c-.8.5-1.2.9-1.2 1.7M12 14.2v.1"/>',
   edit: '<path d="M5 19l1-4L16.5 4.5l3 3L9 18z"/><path d="M14 7l3 3"/>',
+  eyeoff: '<path d="M3.5 12s3-5.5 8.5-5.5S20.5 12 20.5 12s-3 5.5-8.5 5.5S3.5 12 3.5 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.5 4.5l15 15"/>',
 };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ""}</svg>`;
 
@@ -305,6 +311,7 @@ function buildDom() {
       <button type="button" class="vm-icon-btn" data-vm="fit" aria-label="全部のお店が入るように表示">${ic("fit")}</button>
       <button type="button" class="vm-icon-btn" data-vm="me" aria-label="現在地を表示">${ic("locate")}</button>
     </div>
+    <section class="vm-hidden hidden" id="vmHidden" aria-label="非表示ピン"></section>
     <section class="vm-sheet" id="vmSheet">
       <button type="button" class="vm-grab" data-vm="sheet" aria-label="一覧を開く・閉じる"><span></span></button>
       <div class="seg vm-sort" id="vmSort">${SORTS.map(([k, t]) => `<button type="button" class="seg-btn" data-vm-sort="${k}">${t}</button>`).join("")}</div>
@@ -466,11 +473,13 @@ function render() {
   const sl = S.spec !== "all" ? `${(SPECS.find(([k]) => k === S.spec) || [])[1] || ""}・` : "";
   const kl = S.kind !== "all" ? `${(KINDS.find(([k]) => k === S.kind) || [])[1] || ""}・` : "";
   $("#vmSub").textContent = set ? `${set.sub ? set.sub + "・" : ""}${kl}${sl}${S.rows.length}件` : "";
-  const all = set ? set.list.filter((v) => active(v, h)) : [];
+  const all = set ? set.list.filter((v) => shown(v, h)) : [];
   $("#vmKinds").innerHTML = KINDS.map(([k, t]) => `<button type="button" class="seg-btn${k === S.kind ? " active" : ""}" data-vm-kind="${k}">${t} <span class="vm-cnt">${all.filter((v) => kindOk(k, v, h)).length}</span></button>`).join("");
   const allK = all.filter((v) => kindOk(S.kind, v, h));
-  $("#vmSpecs").innerHTML = SPECS.map(([k, t]) => `<button type="button" class="seg-btn${k === S.spec ? " active" : ""}" data-vm-spec="${k}">${t} <span class="vm-cnt">${allK.filter((v) => specOk(k, v, h)).length}</span></button>`).join("");
-  $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)}${s.pick && s.key !== S.setKey ? "" : ` <span class="vm-cnt">${s.list.filter((v) => active(v, h)).length}</span>`}</button>`).join("");
+  const hid = hiddenList(h).length;
+  $("#vmSpecs").innerHTML = `<button type="button" class="seg-btn" aria-pressed="${S.hidOpen ? "true" : "false"}" data-vm="hidden">${ic("eyeoff")}非表示ピン <span class="vm-cnt">${hid}</span></button>` + SPECS.map(([k, t]) => `<button type="button" class="seg-btn${k === S.spec ? " active" : ""}" data-vm-spec="${k}">${t} <span class="vm-cnt">${allK.filter((v) => specOk(k, v, h)).length}</span></button>`).join("");
+  $("#vmSets").innerHTML = S.sets.map((s) => `<button type="button" class="seg-btn${s.key === S.setKey ? " active" : ""}" data-vm-set="${s.key}">${h.esc(s.label)}${s.pick && s.key !== S.setKey ? "" : ` <span class="vm-cnt">${s.list.filter((v) => shown(v, h)).length}</span>`}</button>`).join("");
+  renderHidden();
   // 「日付」のときだけ、題名の右に日付を選ぶボタン（中身は作り直さず、開いている日付の画面を閉じない）
   const pk = $("#vmPick"), pin = $("#vmPickIn");
   if (pk && pin) {
@@ -553,6 +562,7 @@ function renderCard(list, no) {
       ${demo ? `<a class="btn small pill-plate" href="${h.esc(demo)}" target="_blank" rel="noopener">${ic("globe")}デモサイト</a>` : ""}
       ${S.ctx.savePin && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-fixpin="${h.esc(v.id)}">${ic("pin")}ピン位置修正${r.pos?.fixed ? "（修正済み）" : ""}</button>` : ""}
       ${!r.done && S.ctx.moveLater && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-later="${h.esc(v.id)}">${ic("clock")}後日訪問</button>` : ""}
+      ${S.ctx.setHidden && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-hide="${h.esc(v.id)}">${ic("eyeoff")}このピンを非表示</button>` : ""}
     </div>
     ${editRow(v)}`;
 }
@@ -708,13 +718,23 @@ function select(id, pan) {
 
 function onClick(e) {
   if (e.target.matches && e.target.matches(".vm-date-in")) { try { e.target.showPicker && e.target.showPicker(); } catch { /* 端末の標準のまま */ } return; }
-  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-kind],[data-vm-spec],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit],[data-vm-fixpin],[data-vm-later]");
+  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-kind],[data-vm-spec],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit],[data-vm-fixpin],[data-vm-later],[data-vm-hide],[data-vm-show]");
   if (!t) return;
   if (S.fix) { // ピン位置修正の最中は、確定・やめる以外は受けない
     if (t.dataset.vm === "fixok") confirmFix(); else if (t.dataset.vm === "fixcancel") endFix();
     return;
   }
   if (t.dataset.vmFixpin) { startFix(t.dataset.vmFixpin); return; }
+  if (t.dataset.vmHide) {
+    const r = S.rows.find((x) => x.v.id === t.dataset.vmHide);
+    if (r) setHiddenPin(r.v, true);
+    return;
+  }
+  if (t.dataset.vmShow) {
+    const v = (S.sets || []).flatMap((st) => st.list || []).find((x) => x.id === t.dataset.vmShow);
+    if (v) setHiddenPin(v, false);
+    return;
+  }
   if (t.dataset.vmLater) {
     const r = S.rows.find((x) => x.v.id === t.dataset.vmLater);
     if (r && S.ctx.moveLater) { t.disabled = true; S.sel = null; Promise.resolve(S.ctx.moveLater(r.v)).then((ok) => { if (!ok) { t.disabled = false; return; } (S.gone = S.gone || new Set()).add(r.v.id); loadRows(); render(); }); }
@@ -761,6 +781,7 @@ function onClick(e) {
     case "sheet": if (!S.noClick) setSheet(!S.sheetOpen); break;
     case "fold": setFold(!S.topMin); break;
     case "unsel": S.sel = null; render(); break;
+    case "hidden": S.hidOpen = !S.hidOpen; renderHidden(); render(); break;
     case "miss": {
       setSheet(true);
       const m = $("#vmMiss");
@@ -768,6 +789,27 @@ function onClick(e) {
       break;
     }
   }
+}
+
+// 非表示にする／表示に戻す（訪問データは消さない。ml_hide の印だけ付け外しする）
+async function setHiddenPin(v, on) {
+  (S.hidOv = S.hidOv || new Map()).set(v.id, on);
+  if (on) { S.sel = null; S.ctx.toast("ピンを非表示にしました。上の「非表示ピン」から戻せます"); }
+  else S.ctx.toast("ピンを表示に戻しました");
+  loadRows(); renderHidden();
+  try { await S.ctx.setHidden(v, on); }
+  catch { S.hidOv.set(v.id, !on); S.ctx.toast("保存できませんでした。もう一度お試しください"); loadRows(); renderHidden(); }
+}
+// 非表示ピンの一覧（店名と「表示に戻す」だけの簡易な一覧）
+function renderHidden() {
+  const el = $("#vmHidden");
+  if (!el || !S.ctx) return;
+  el.classList.toggle("hidden", !S.hidOpen);
+  if (!S.hidOpen) return;
+  const h = S.ctx.h, list = hiddenList(h);
+  el.innerHTML = `<div class="vm-hidden-head"><b>非表示ピン</b><button type="button" class="vm-icon-btn sm" data-vm="hidden" aria-label="閉じる">${ic("close")}</button></div>
+    <p class="vm-hidden-hint">間違えて非表示にしたときは、「表示に戻す」で地図に戻せます。訪問データは消えていません。</p>
+    ${list.length ? `<ul class="vm-hidden-list">${list.map((v) => `<li><span>${h.esc(h.shopOf(v) || "お店")}</span><button type="button" class="btn small pill-plate" data-vm-show="${h.esc(v.id)}">表示に戻す</button></li>`).join("")}</ul>` : `<p class="vm-hidden-empty">非表示のピンはありません</p>`}`;
 }
 
 async function setSort(k) {
@@ -836,7 +878,7 @@ function loadRows() {
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   if (set) S.setKey = set.key;
   if (set && set.pick && set.date) S.pickDate = set.date;
-  const list = (set ? set.list : []).filter((v) => !(S.gone && S.gone.has(v.id)) && active(v, h) && kindOk(S.kind, v, h) && specOk(S.spec, v, h));
+  const list = (set ? set.list : []).filter((v) => !(S.gone && S.gone.has(v.id)) && shown(v, h) && kindOk(S.kind, v, h) && specOk(S.spec, v, h));
   const old = new Map(S.rows.map((r) => [r.v.id, r]));
   S.rows = list.map((v) => {
     const prev = old.get(v.id);

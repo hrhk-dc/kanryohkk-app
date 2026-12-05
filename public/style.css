@@ -2426,3 +2426,12 @@ body.nav-hidden .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 .vm-fixbar small { color: rgba(255, 255, 255, .7); }
 .vm-fixing .vm-sheet, .vm-fixing .vm-miss-chip, .vm-fixing .vm-fabs { display: none; }
 .vm-fixing .leaflet-marker-pane { opacity: .4; } /* 十字がピンに隠れないように */
+
+/* 非表示ピンの一覧（簡易） */
+.vm-hidden { position: absolute; left: 12px; right: 12px; top: calc(var(--vm-top-h, 160px) + 10px); z-index: 700; max-height: 52dvh; overflow: auto; padding: 14px; border-radius: 22px; background: rgba(11, 13, 18, .94); backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+.vm-hidden.hidden { display: none; }
+.vm-hidden-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vm-hidden-hint, .vm-hidden-empty { margin: 6px 0 10px; font-size: 12.5px; color: rgba(255, 255, 255, .7); }
+.vm-hidden-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.vm-hidden-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 16px; background: rgba(255, 255, 255, .06); }
+.vm-hidden-list li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
