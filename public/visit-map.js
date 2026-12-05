@@ -283,6 +283,24 @@ const S = {
 };
 const $ = (sel) => S.root && S.root.querySelector(sel);
 
+// ---------- 最後の状態の保存（日付・絞り込み・並び順・地図の中心と拡大） ----------
+const LAST_KEY = "dc-vm-last";
+const LAST_TTL = 12 * 3600e3;
+let LAST = null;
+function readLast() {
+  if (LAST) return LAST;
+  try { const o = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); if (o && Date.now() - (o.t || 0) < LAST_TTL) LAST = o; } catch { /* 読めなければ初期状態 */ }
+  return LAST;
+}
+function saveLast() {
+  if (!S.open || !S.map) return;
+  try {
+    const c = S.map.getCenter();
+    LAST = { key: S.setKey, pickDate: S.pickDate, kind: S.kind, spec: S.spec, sort: S.sort, lat: c.lat, lng: c.lng, zoom: S.map.getZoom(), t: Date.now() };
+    localStorage.setItem(LAST_KEY, JSON.stringify(LAST));
+  } catch { /* 保存できなくても動く */ }
+}
+
 function buildDom() {
   const root = document.createElement("div");
   root.className = "vm-root";
@@ -929,9 +947,18 @@ export async function openVisitMap(ctx) {
   S.ctx = ctx; S.open = true; S.sel = null; S.fitted = false; S.notice = ""; S.sort = "route"; S.kind = "all"; S.spec = "all"; S.sheetOpen = false;
   S.sheetPx = 0; S.sheetMin = 0; S.drag = null; S.noClick = false;
   const init = (ctx.initial && ctx.initial()) || {};
-  S.pickDate = init.pickDate || "";
+  const last = readLast(); // 前に開いていた状態（あれば続きから）
+  S.pickDate = (last && last.pickDate) || init.pickDate || "";
   const sets = ctx.sets({ pickDate: S.pickDate });
-  S.setKey = (sets.find((s) => s.key === init.key) || sets.find((s) => s.list.length) || sets[0] || {}).key || "today";
+  const lastSet = last && sets.find((s) => s.key === last.key);
+  S.setKey = (lastSet || sets.find((s) => s.key === init.key) || sets.find((s) => s.list.length) || sets[0] || {}).key || "today";
+  S.restored = null;
+  if (lastSet) {
+    if (KINDS.some(([k]) => k === last.kind)) S.kind = last.kind;
+    if (SPECS.some(([k]) => k === last.spec)) S.spec = last.spec;
+    if (SORTS.some(([k]) => k === last.sort)) S.sort = last.sort;
+    if (Number.isFinite(last.lat) && Number.isFinite(last.lng) && Number.isFinite(last.zoom)) { S.restored = last; S.fitted = true; } // 地図の位置も続きから（全体表示に直さない）
+  }
   S.root = buildDom();
   document.body.appendChild(S.root);
   document.body.classList.add("vm-open");
@@ -975,12 +1002,13 @@ export async function openVisitMap(ctx) {
   L.control.attribution({ prefix: false, position: "topright" }).addTo(S.map);
   L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR, updateWhenZooming: false, keepBuffer: 2 }).addTo(S.map);
   S.layer = L.layerGroup().addTo(S.map);
-  S.map.setView([35.68, 139.76], 11);
+  S.map.setView(S.restored ? [S.restored.lat, S.restored.lng] : [35.68, 139.76], S.restored ? S.restored.zoom : 11);
+  S.map.on("moveend", saveLast);
   bindOneFingerZoom($("#vmMap"));
   S.map.on("click", () => { if (S.sel) { S.sel = null; render(); } else if (S.sheetOpen) setSheet(false); });
   render();
   if (!S.resolving) S.fitted = true;
-  setTimeout(() => { if (S.map) { S.map.invalidateSize(); fitAll(false); } }, 30);
+  setTimeout(() => { if (S.map) { S.map.invalidateSize(); if (!S.restored) fitAll(false); } }, 30);
   locateIfAllowed();
 }
 
@@ -993,6 +1021,7 @@ export function closeVisitMap() {
   document.removeEventListener("keydown", onKey);
   window.removeEventListener("popstate", onPop);
   if (S.histPushed) { S.histPushed = false; try { if (history.state && history.state.dcVisitMap) history.back(); } catch { /* なし */ } }
+  saveLast(); // 閉じる前の状態を覚える
   if (S.meWatch != null) { navigator.geolocation.clearWatch(S.meWatch); S.meWatch = null; }
   if (S.ro) { S.ro.disconnect(); S.ro = null; }
   if (S.map) { S.map.remove(); S.map = null; }
