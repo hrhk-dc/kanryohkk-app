@@ -1014,7 +1014,10 @@
     };
     state.verify = { done: 0, total: fresh.length };
     hooks.area = await searchArea(center);
-    try { await D.verifyShops(fresh, center, hooks); } catch (e) { fresh.forEach((s) => hooks.onShop(s, false)); state.verify = null; }   // 確認の失敗で検索は止めない
+    // 確認の失敗・遅れで検索は止めない。12秒たっても最初の確認が返らなければ、全部を「未確認」として先に進む
+    const verifying = D.verifyShops(fresh, center, hooks).then(() => 'ok', () => 'fail');
+    const r = await Promise.race([verifying, new Promise((res) => setTimeout(() => res('slow'), 12000))]);
+    if (r !== 'ok') { fresh.forEach((s) => { if (!state.pool.some((x) => x.id === s.id)) hooks.onShop(s, false); }); if (r === 'fail') state.verify = null; }
   }
 
   // 「地図から探す」：描いた円（中心と半径）の中の店を、いつもと同じ検索（OSM/Overpass・無料。チェーンとサイトのある店は除外）で探して、提案リストに出す

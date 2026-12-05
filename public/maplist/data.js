@@ -90,13 +90,13 @@
     if (u) headers.Authorization = 'Bearer ' + (await u.getIdToken());
     let res;
     try {
-      res = await fetch(path, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-      });
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), 80000) : null;   // 返事が来ないまま待ち続けない（検索はサーバーの予備経路を含めても1分ほど）
+      try {
+        res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body), ...(ctl ? { signal: ctl.signal } : {}) });
+      } finally { if (timer) clearTimeout(timer); }
     } catch (e) {
-      throw new Error('通信できませんでした。電波の良いところでもう一度お試しください');
+      throw new Error(e && e.name === 'AbortError' ? '検索に時間がかかりすぎています。少し待ってからもう一度お試しください' : '通信できませんでした。電波の良いところでもう一度お試しください');
     }
     let j = {};
     try { j = await res.json(); } catch (e) { /* 空の応答 */ }
