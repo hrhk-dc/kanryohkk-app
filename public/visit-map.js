@@ -10,6 +10,7 @@
 import { distM, pathLen, routeOrder, fmtDist, coordsFromMapsUrl, navUrl, oneFingerZoom } from "./visit-route.js";
 import { geocodeJpAddress, withArea, sameMuni } from "./jp-geocode.js";
 import { pinOfItems, pinFixedOfItems } from "./store-info.js";
+import { pickPos } from "./pos-pick.js";
 
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -107,7 +108,9 @@ async function lookupLink(url) {
   const j = await r.json();
   const addr = String(j?.addr || "").trim();
   if (!j || !j.ok || !okPos(j)) return { pos: null, addr };
-  return { pos: asPos(j, j.level || (j.approx ? "town" : "addr")), addr };
+  const level = j.level || (j.approx ? "town" : "addr");
+  // approx：店名・住所から推し量った位置（店そのものの座標ではない）
+  return { pos: { ...asPos(j, level), approx: !!j.approx || level !== "addr", exact: !j.approx }, addr };
 }
 async function postGeocode(body) {
   const r = await fetch("/api/ml-geocode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -142,7 +145,7 @@ const lookupText = async (q, area = "") => {
 
 const posKey = (v, h) => {
   const url = normUrl(h.mapsUrlOf(v)), addr = h.addrText(v).trim();
-  return url || addr ? `k:${url}|${addr}|${addr ? h.placeOf(v) : ""}` : (h.addrQuery(v) ? `q:${h.addrQuery(v)}` : "");
+  return url || addr ? `k2:${url}|${addr}|${addr ? h.placeOf(v) : ""}` : (h.addrQuery(v) ? `q2:${h.addrQuery(v)}` : ""); // k2/q2：位置の選び方を直したので、古い覚えは使わない
 };
 const missMemo = new Map(); // この起動のあいだ、見つからなかった店を何度も調べない（通信の失敗は覚えない）
 
@@ -161,7 +164,7 @@ function knownPos(v, h) {
   const hit = key ? readCache()[key] : null;
   if (!okPos(hit) || !(RANK[hit.level] >= 1)) return null;
   // 番地まで分からなかった（おおよその）位置は、1時間たったら調べ直す
-  return hit.level === "addr" || Date.now() - (hit.t || 0) < 3600e3 ? hit : null;
+  return (hit.level === "addr" && !hit.approx) || Date.now() - (hit.t || 0) < 3600e3 ? hit : null;
 }
 /** 書き戻した住所から、無料の地図検索（国土地理院→OpenStreetMap）で位置を求める。{ lat, lng, level } か null */
 export async function geocodeAddress(addr, area = "") { return geoQ(() => lookupAddr(addr, area)); }
@@ -183,32 +186,37 @@ function findPos(v, h) {
   if (pending.has(key)) return pending.get(key);
   const url = h.mapsUrlOf(v), addr = h.addrText(v).trim(), q = h.addrQuery(v);
   const p = (async () => {
-    let best = null, failed = false;
+    let failed = false;
+    const cands = []; // 調べた位置の候補（選ぶ決まりは pos-pick.js）
     const steps = []; // 調べた結果（位置が不明のとき、一覧に短く出す）
-    const take = (c) => { if (c && rank(c) > rank(best)) best = c; };
     const note = (k, c, err) => steps.push(`${k}：${err ? "通信の失敗" : !c ? "見つからない" : c.level === "addr" ? "番地まで" : c.level === "town" ? "町名まで" : "市町村まで"}`);
-    // 1) リンク（座標が書いてあれば、それで決まり）
-    let linkAddr = "";
+    // 1) リンク（店そのものの座標なら、それで決まり。店名・住所から推し量った位置は、あとで住所の位置と照らし合わせる）
+    let linkAddr = "", linkExact = false;
     if (url) {
-      try { const r = await linkQ(() => lookupLink(url)); take(r.pos); linkAddr = r.addr; note("リンク", r.pos); }
-      catch { failed = true; note("リンク", null, true); }
+      try {
+        const r = await linkQ(() => lookupLink(url)); linkAddr = r.addr; note("リンク", r.pos);
+        if (r.pos) { linkExact = !!r.pos.exact; cands.push({ ...r.pos, src: r.pos.exact ? "link-exact" : "link-guess" }); }
+      } catch { failed = true; note("リンク", null, true); }
     }
-    // 2) 住所の欄 → リンクに書かれていた住所 の順に、国土地理院（端末から）・サーバーで番地まで探す
+    // 2) 住所の欄 → リンクに書かれていた住所 の順に、国土地理院（端末から）・サーバーで番地まで探す（番地まで分かったら止める）
     const addrs = [...new Set([addr, linkAddr].filter(Boolean))];
+    let addrDone = linkExact;
     for (const a of addrs) {
-      if (rank(best) >= 3) break;
+      if (addrDone) break;
       const k = a === addr ? "住所" : "リンクの住所";
-      try { const c = await geoQ(() => lookupAddr(a, h.placeOf(v))); take(c); note(k, c); }
+      try { const c = await geoQ(() => lookupAddr(a, h.placeOf(v))); if (c) { cands.push({ ...c, src: "addr" }); if (c.level === "addr") addrDone = true; } note(k, c); }
       catch { failed = true; note(k, null, true); }
     }
     // 3) 住所が無いときは、店名＋地域で探す
-    if (rank(best) < 2 && !addrs.length && q) {
-      try { const c = await geoQ(() => lookupText(q, h.placeOf(v))); take(c); note("店名", c); }
+    if (!addrs.length && !cands.some((c) => c.level === "addr") && q) {
+      try { const c = await geoQ(() => lookupText(q, h.placeOf(v))); if (c) cands.push({ ...c, src: "link-guess" }); note("店名", c); }
       catch { failed = true; note("店名", null, true); }
     }
-    if (rank(best) < 2 && url) { const c = coordsFromMapsUrl(url, true); if (c) take({ ...c, level: "view", approx: true }); } // 通信できなくても、リンクの地図の中心なら分かる
-    if (rank(best) >= 1) { saveCache(key, best); return { pos: best }; } // 番地まで分からなくても、一番詳しい位置でピンを立てる（おおよその位置の見た目になる）
-    const why = !addr && !url && !q ? "noaddr" : best ? "rough" : failed ? "error" : "notfound";
+    if (url && !cands.some((c) => c.src !== "link-guess" || c.level === "addr")) { const c = coordsFromMapsUrl(url, true); if (c) cands.push({ ...c, level: "view", approx: true, src: "view" }); } // 通信できなくても、リンクの地図の中心なら分かる
+    const pk = pickPos(cands);
+    const best = pk.pos ? { ...pk.pos, approx: pk.pos.src === "link-exact" ? false : pk.pos.level !== "addr" || pk.pos.src === "link-guess" } : null;
+    if (best) { if (pk.note) steps.push(pk.note); saveCache(key, best); return { pos: best }; } // 町名まででも、おおよその位置としてピンを立てる（市区町村までしか分からないときは立てない）
+    const why = !addr && !url && !q ? "noaddr" : cands.length ? "rough" : failed ? "error" : "notfound";
     const res = { why, detail: steps.join("・") };
     if (why !== "error") missMemo.set(key, res);
     return res;
