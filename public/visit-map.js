@@ -668,6 +668,10 @@ async function confirmFix() {
   const id = r.v.id;
   endFix();
   S.sel = id;
+  // 保存した位置をすぐピンに反映する（データの更新が届くまで待たない）。そのあと一覧を作り直す
+  r.pos = { lat: c.lat, lng: c.lng, level: "addr", approx: false, fixed: true };
+  r.why = ""; r.detail = "";
+  render();
   loadRows();
 }
 
@@ -825,6 +829,7 @@ async function locateIfAllowed() {
 }
 
 // ---------- 一覧を読み込んで、位置を調べる ----------
+const pinSig = (v) => JSON.stringify([pinFixedOfItems(v.items), pinOfItems(v.items)]);
 function loadRows() {
   const h = S.ctx.h;
   S.sets = S.ctx.sets({ pickDate: S.pickDate });
@@ -835,7 +840,7 @@ function loadRows() {
   const old = new Map(S.rows.map((r) => [r.v.id, r]));
   S.rows = list.map((v) => {
     const prev = old.get(v.id);
-    const same = prev && h.mapsUrlOf(prev.v) === h.mapsUrlOf(v) && h.addrQuery(prev.v) === h.addrQuery(v);
+    const same = prev && h.mapsUrlOf(prev.v) === h.mapsUrlOf(v) && h.addrQuery(prev.v) === h.addrQuery(v) && pinSig(prev.v) === pinSig(v); // 手で直した位置が変わったら、前の位置を使い回さない
     const pos = same ? prev.pos : knownPos(v, h);
     const miss = pos ? null : same ? { why: prev.why, detail: prev.detail } : knownMiss(v, h);
     return { v, done: h.isDone(v), pos, why: miss?.why || "", detail: miss?.detail || "", busy: false };

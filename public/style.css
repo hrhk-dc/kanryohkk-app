@@ -2417,7 +2417,7 @@ body.nav-hidden .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 
 /* ピン位置修正（地図を動かして十字を合わせる） */
 .vm-fix.hidden { display: none; }
-.vm-fix { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+.vm-fix { position: absolute; inset: 0; z-index: 2000; pointer-events: none; } /* Leaflet の地図の層（400〜1000）より前に出す */
 .vm-cross { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .45), 0 0 18px rgba(0, 229, 255, .8); }
 .vm-cross::before, .vm-cross::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
 .vm-cross::before { left: 50%; top: -10px; bottom: -10px; width: 2px; margin-left: -1px; }
@@ -2425,3 +2425,4 @@ body.nav-hidden .visit-bar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 .vm-fixbar { position: absolute; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); pointer-events: auto; display: grid; gap: 6px; padding: 14px; border-radius: 22px; background: rgba(11, 13, 18, .92); backdrop-filter: blur(14px); }
 .vm-fixbar small { color: rgba(255, 255, 255, .7); }
 .vm-fixing .vm-sheet, .vm-fixing .vm-miss-chip, .vm-fixing .vm-fabs { display: none; }
+.vm-fixing .leaflet-marker-pane { opacity: .4; } /* 十字がピンに隠れないように */
