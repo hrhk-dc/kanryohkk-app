@@ -552,6 +552,7 @@ function renderCard(list, no) {
       ${url ? `<a class="btn small pill-plate" href="${h.esc(url)}" target="_blank" rel="noopener">${ic("map")}Googleマップ</a>` : ""}
       ${demo ? `<a class="btn small pill-plate" href="${h.esc(demo)}" target="_blank" rel="noopener">${ic("globe")}デモサイト</a>` : ""}
       ${S.ctx.savePin && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-fixpin="${h.esc(v.id)}">${ic("pin")}ピン位置修正${r.pos?.fixed ? "（修正済み）" : ""}</button>` : ""}
+      ${!r.done && S.ctx.moveLater && S.ctx.canEdit && S.ctx.canEdit(v) ? `<button type="button" class="btn small pill-plate" data-vm-later="${h.esc(v.id)}">${ic("clock")}後日訪問</button>` : ""}
     </div>
     ${editRow(v)}`;
 }
@@ -703,13 +704,18 @@ function select(id, pan) {
 
 function onClick(e) {
   if (e.target.matches && e.target.matches(".vm-date-in")) { try { e.target.showPicker && e.target.showPicker(); } catch { /* 端末の標準のまま */ } return; }
-  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-kind],[data-vm-spec],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit],[data-vm-fixpin]");
+  const t = e.target.closest("[data-vm],[data-vm-set],[data-vm-kind],[data-vm-spec],[data-vm-sort],[data-vm-pick],[data-vm-report],[data-vm-time],[data-vm-edit],[data-vm-fixpin],[data-vm-later]");
   if (!t) return;
   if (S.fix) { // ピン位置修正の最中は、確定・やめる以外は受けない
     if (t.dataset.vm === "fixok") confirmFix(); else if (t.dataset.vm === "fixcancel") endFix();
     return;
   }
   if (t.dataset.vmFixpin) { startFix(t.dataset.vmFixpin); return; }
+  if (t.dataset.vmLater) {
+    const r = S.rows.find((x) => x.v.id === t.dataset.vmLater);
+    if (r && S.ctx.moveLater) { t.disabled = true; S.sel = null; Promise.resolve(S.ctx.moveLater(r.v)).then((ok) => { if (!ok) { t.disabled = false; return; } (S.gone = S.gone || new Set()).add(r.v.id); loadRows(); render(); }); }
+    return;
+  }
   if (t.dataset.vmTime) { editTime(t.dataset.vmTime); return; }
   if (t.dataset.vmEdit) {
     const r = S.rows.find((x) => x.v.id === t.dataset.vmEdit);
@@ -825,7 +831,7 @@ function loadRows() {
   const set = S.sets.find((s) => s.key === S.setKey) || S.sets[0];
   if (set) S.setKey = set.key;
   if (set && set.pick && set.date) S.pickDate = set.date;
-  const list = (set ? set.list : []).filter((v) => active(v, h) && kindOk(S.kind, v, h) && specOk(S.spec, v, h));
+  const list = (set ? set.list : []).filter((v) => !(S.gone && S.gone.has(v.id)) && active(v, h) && kindOk(S.kind, v, h) && specOk(S.spec, v, h));
   const old = new Map(S.rows.map((r) => [r.v.id, r]));
   S.rows = list.map((v) => {
     const prev = old.get(v.id);

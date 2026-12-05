@@ -3507,6 +3507,7 @@ const visitMapCtx = {
     const items = (v.items || []).filter((i) => i.id !== "ml_pin").concat([{ id: "ml_pin", label: "手で直したピン位置", type: "text", value: `${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}` }]);
     await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
   },
+  moveLater: (v) => moveVisitToLater(v),
   onEdit: (v) => editVisitFrom(v),
 };
 $("#mapViewBtn")?.addEventListener("click", () => openVisitMap(visitMapCtx));
