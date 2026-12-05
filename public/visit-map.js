@@ -926,7 +926,7 @@ export async function openVisitMap(ctx) {
     doubleClickZoom: false, // ダブルタップは下の片指ズームが受け持つ（離したら1段拡大）
   });
   L.control.attribution({ prefix: false, position: "topright" }).addTo(S.map);
-  L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR, updateWhenZooming: false, keepBuffer: 4 }).addTo(S.map);
+  L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR, updateWhenZooming: false, keepBuffer: 2 }).addTo(S.map);
   S.layer = L.layerGroup().addTo(S.map);
   S.map.setView([35.68, 139.76], 11);
   bindOneFingerZoom($("#vmMap"));
@@ -951,6 +951,7 @@ export function closeVisitMap() {
   if (S.map) { S.map.remove(); S.map = null; }
   S.meMarker = null; S.layer = null;
   document.body.classList.remove("vm-open");
+  setTimeout(() => window.dispatchEvent(new Event("dc-vm-closed")), 0); // 閉じるのを待っていた新版への切り替え用
   const root = S.root; S.root = null;
   if (root) root.remove();
 }

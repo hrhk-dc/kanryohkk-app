@@ -355,6 +355,11 @@ if ("serviceWorker" in navigator) {
   let reloaded = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController || reloaded) return;
+    // 地図を見ている最中は画面を飛ばさない：閉じてから切り替える（閉じなくても、次の起動時には新しい版になる）
+    if (document.body.classList.contains("vm-open")) {
+      window.addEventListener("dc-vm-closed", () => { reloaded = true; location.reload(); }, { once: true });
+      return;
+    }
     reloaded = true;
     try { sessionStorage.setItem("dcReopenTab", curTabName); if (typeof pull !== "undefined" && pull.busy) sessionStorage.setItem("dcReopenToast", "1"); } catch { /* 覚えられなくても続ける */ } // 切り替えの再読み込み後も、いま開いているタブに戻す（ホームへ飛ばさない）
     location.reload();
