@@ -10,6 +10,7 @@
 // 保存先は Cloudflare KV（名前空間を DEMO_URLS として紐付ける）。Firebaseの秘密鍵は使わない。
 // 必要な設定：KVの紐付け DEMO_URLS と、環境変数 INTEGRATION_TOKEN（合言葉）だけ。
 
+import { dropId } from "../../lib/kv-index.js";
 const FIREBASE_API_KEY = "AIzaSyC7DblMiGT1f5bM9eIVka4xjndbi1cKpOc"; // 公開して問題ないウェブ用の値
 const PROJECT_ID = "dc-report-8e1d1";
 const OWNER = "hrhk@dc-hm.com";
@@ -48,24 +49,24 @@ export async function checkMember(idToken, env = {}) {
 const LIST_TTL_MS = 20_000;
 let listMemo = { at: 0, items: null };
 export function resetListMemo() { listMemo = { at: 0, items: null }; }
+const CASE_OK = /^[A-Z]{1,3}\d{3}$|^DC-?\d+$/;
+const MAX_CASES = 400;
 
 export async function onRequestGet({ request, env }) {
   try {
     if (!env.DEMO_URLS) return json(503, { ok: false, error: "保存場所（KV：DEMO_URLS）が紐付けられていません" });
     const idToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     if (!idToken || !(await checkMember(idToken, env))) return json(401, { ok: false, error: "ログインしたメンバーだけが見られます" });
-    if (listMemo.items && Date.now() - listMemo.at < LIST_TTL_MS) return json(200, { ok: true, items: listMemo.items });
+    // KVの一覧（list）は使わない：アプリが知りたい案件番号（?cases=A001,A002,…）だけを、1件ずつ get で読む。site: など関係のないキーは読まない
+    const want = [...new Set(String(new URL(request.url).searchParams.get("cases") || "").toUpperCase().split(",").map((c) => c.trim()).filter((c) => CASE_OK.test(c)))].slice(0, MAX_CASES);
+    const memoKey = want.join(",");
+    if (listMemo.items && listMemo.key === memoKey && Date.now() - listMemo.at < LIST_TTL_MS) return json(200, { ok: true, items: listMemo.items });
     const items = {};
-    let cursor;
-    do {
-      const page = await env.DEMO_URLS.list({ cursor });
-      await Promise.all(page.keys.filter(({ name }) => !/^(queue|sent|hearing|storeinfo):/.test(name)).map(async ({ name }) => {
-        const v = await env.DEMO_URLS.get(name, "json");
-        if (v?.url) items[name] = v;
-      }));
-      cursor = page.list_complete ? undefined : page.cursor;
-    } while (cursor);
-    listMemo = { at: Date.now(), items };
+    await Promise.all(want.map(async (name) => {
+      const v = await env.DEMO_URLS.get(name, "json");
+      if (v?.url) items[name] = v;
+    }));
+    listMemo = { at: Date.now(), items, key: memoKey };
     return json(200, { ok: true, items });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });
@@ -85,12 +86,13 @@ export async function onRequestPost({ request, env }) {
     const url = String(body.url || "").trim();
     if (!/^[A-Z]{1,3}\d{3}$|^DC-?\d+$/.test(caseNo)) return json(400, { ok: false, error: "案件番号の形式が正しくありません（例：A012）" });
     resetListMemo();
-    if (body.delete === true) { await env.DEMO_URLS.delete(caseNo); await env.DEMO_URLS.delete("sent:" + caseNo); return json(200, { ok: true, caseNo, deleted: true }); }
+    if (body.delete === true) { await env.DEMO_URLS.delete(caseNo); await env.DEMO_URLS.delete("sent:" + caseNo); await dropId(env.DEMO_URLS, "queue", "queue:", caseNo); return json(200, { ok: true, caseNo, deleted: true }); }
     if (!/^https:\/\/[^\s"'<>]+$/.test(url)) return json(400, { ok: false, error: "URLは https:// から始めてください" });
 
     const mapsUrl = /^https:\/\/[^\s"'<>]+$/.test(String(body.mapsUrl || "")) ? String(body.mapsUrl) : undefined;
     await env.DEMO_URLS.put(caseNo, JSON.stringify({ url, mapsUrl, at: new Date().toISOString() }));
     await env.DEMO_URLS.delete("queue:" + caseNo); // 依頼の待ち行列から外す
+    await dropId(env.DEMO_URLS, "queue", "queue:", caseNo);
     await env.DEMO_URLS.delete("sent:" + caseNo);  // 送信済み印も不要になる（掃除）
     return json(200, { ok: true, caseNo, url, message: `案件 ${caseNo} にデモサイトURLを登録しました` });
   } catch (e) {

@@ -9,6 +9,7 @@
 // 保存先は /api/demo-url と同じ Cloudflare KV（DEMO_URLS）。キーは "hearing:<id>"。
 // Firestore のルールの公開（Firebaseコンソールでの手作業）が要らないよう、ここに置いている。
 import { checkMember } from "./demo-url.js";
+import { readIds, addId, dropId } from "../../lib/kv-index.js";
 import { hitLimit, clientIp, tooMany } from "../../lib/rate-limit.js";
 
 const json = (status, body) => new Response(JSON.stringify(body), {
@@ -53,6 +54,7 @@ export async function onRequestPost({ request, env }) {
     const id = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
     const rec = { id, caseNo, shop: answers.shop || "", answers, labels: cleanLabels(body.labels, answers), submittedAt: new Date().toISOString() };
     await env.DEMO_URLS.put("hearing:" + id, JSON.stringify(rec));
+    await addId(env.DEMO_URLS, "hearing", "hearing:", id);
     return json(200, { ok: true, id });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });
@@ -71,12 +73,7 @@ export async function onRequestGet({ request, env }) {
     const denied = await memberOnly(request, env);
     if (denied) return denied;
     const items = [];
-    let cursor;
-    do {
-      const page = await env.DEMO_URLS.list({ prefix: "hearing:", cursor });
-      await Promise.all(page.keys.map(async ({ name }) => { const v = await env.DEMO_URLS.get(name, "json"); if (v) items.push(v); }));
-      cursor = page.list_complete ? undefined : page.cursor;
-    } while (cursor);
+    await Promise.all((await readIds(env.DEMO_URLS, "hearing", "hearing:")).map(async (id) => { const v = await env.DEMO_URLS.get("hearing:" + id, "json"); if (v) items.push(v); }));
     items.sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)));
     return json(200, { ok: true, items });
   } catch (e) {
@@ -91,6 +88,7 @@ export async function onRequestDelete({ request, env }) {
     const id = new URL(request.url).searchParams.get("id") || "";
     if (!/^[a-z0-9-]{6,40}$/.test(id)) return json(400, { ok: false, error: "idの形式が正しくありません" });
     await env.DEMO_URLS.delete("hearing:" + id);
+    await dropId(env.DEMO_URLS, "hearing", "hearing:", id);
     return json(200, { ok: true, id, deleted: true });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });

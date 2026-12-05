@@ -15,6 +15,7 @@
 // 保存先：KV（DEMO_URLS）の storeinfo:<案件番号>
 
 import { sameText, checkMember } from "./demo-url.js";
+import { readIds, addId, dropId } from "../../lib/kv-index.js";
 import { sanitizePayload } from "../../public/store-info.js";
 
 const json = (status, body) => new Response(JSON.stringify(body), {
@@ -29,15 +30,11 @@ export async function onRequestGet({ request, env }) {
     const idToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     if (!idToken || !(await checkMember(idToken, env))) return json(401, { ok: false, error: "ログインしたメンバーだけが見られます" });
     const items = {};
-    let cursor;
-    do {
-      const page = await env.DEMO_URLS.list({ prefix: PREFIX, cursor });
-      await Promise.all(page.keys.map(async ({ name }) => {
-        const v = await env.DEMO_URLS.get(name, "json");
-        if (v && v.status === "pending") items[name.slice(PREFIX.length)] = v;
-      }));
-      cursor = page.list_complete ? undefined : page.cursor;
-    } while (cursor);
+    // 一覧（list）は使わない：目次（idx:storeinfo）にある案件だけを get で読む
+    await Promise.all((await readIds(env.DEMO_URLS, "storeinfo", PREFIX)).map(async (id) => {
+      const v = await env.DEMO_URLS.get(PREFIX + id, "json");
+      if (v && v.status === "pending") items[id] = v;
+    }));
     return json(200, { ok: true, items });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });
@@ -62,6 +59,7 @@ export async function onRequestPost({ request, env }) {
       // 反映を知らせる間に新しい内容が預けられていたら、新しい方は未反映のまま残す
       if (body.at && cur.at !== body.at) return json(200, { ok: true, caseNo, applied: false, newer: true });
       await env.DEMO_URLS.put(key, JSON.stringify({ ...cur, status: "applied", appliedAt: new Date().toISOString() }));
+      await dropId(env.DEMO_URLS, "storeinfo", PREFIX, caseNo); // 反映済みは目次から外す
       return json(200, { ok: true, caseNo, applied: true });
     }
 
@@ -73,6 +71,7 @@ export async function onRequestPost({ request, env }) {
     if (!Object.keys(p.fields).length) return json(400, { ok: false, error: "預ける項目がありません（hours・regularHoliday・address・features のどれか。住所は addressVerified:true のときだけ）" });
     const at = new Date().toISOString();
     await env.DEMO_URLS.put(key, JSON.stringify({ caseNo, ...p, status: "pending", at }));
+    await addId(env.DEMO_URLS, "storeinfo", PREFIX, caseNo);
     return json(200, { ok: true, caseNo, saved: Object.keys(p.fields), message: `案件 ${caseNo} の店舗情報を預かりました（アプリが次に読み込む時に反映されます）` });
   } catch (e) {
     return json(500, { ok: false, error: "処理中にエラーが起きました：" + e.message });

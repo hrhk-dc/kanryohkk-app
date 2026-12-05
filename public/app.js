@@ -4164,22 +4164,45 @@ function applyDemoUrls() {
     else if (v.kvDemo) { delete v.demoUrl; delete v.kvDemo; }   // 登録が解除されたら、次の読み込みを待たず、すぐ「デモサイトを開く」を消す
   });
 }
-async function loadDemoUrls() {
+// KVの読み出し回数を減らすため、サーバーには「知りたい案件番号」だけを渡して読んでもらう（全件の一覧は読まない）。
+//  - 起動時・引っ張って更新：デモURLの付いていない案件と、登録の解除を確かめるため、マップのリンクのある全案件（full）
+//  - 定期の確認：まだデモURLが付いていない案件だけ（付いた案件は、解除の確認を起動時・引っ張って更新に任せる）
+const DEMO_POLL_MS = 30 * 60 * 1000; // 定期の確認は30分ごと（以前は5分ごと）
+let demoFullDone = false;
+let demoRetry = 0;
+function demoCases(full) {
+  const seen = new Set();
+  for (const v of [...visits, ...mlAllVisits]) {
+    const c = String(v.caseNo || "").toUpperCase();
+    if (!c || seen.has(c) || !itemVal(v.items, "mapsUrl") || itemVal(v.items, "demoUrl")) continue;
+    if (!full && demoUrls[c]?.url) continue;
+    seen.add(c);
+  }
+  return [...seen].slice(0, 400);
+}
+async function loadDemoUrls(full) {
   clearTimeout(demoTimer);
   if (!currentUser) return;
+  if (!dataLoaded) { demoTimer = setTimeout(loadDemoUrls, 3000); return; } // 訪問の読み込みを待ってから（知りたい案件番号が分かってから）読む
   lastDemoPoll = Date.now();
+  const all = full === true || !demoFullDone;
   try {
-    const t = await currentUser.getIdToken();
-    const r = await fetch("/api/demo-url", { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" });
-    if (r.ok) {
-      const j = await r.json();
-      const before = JSON.stringify(demoUrls);
-      demoUrls = j.items || {};
-      if (JSON.stringify(demoUrls) !== before) { applyDemoUrls(); renderList(); renderVisitList(); renderAllExtras(); }
+    const cases = demoCases(all);
+    if (!cases.length && all && demoRetry < 10) { demoRetry++; demoTimer = setTimeout(loadDemoUrls, 4000); return; } // 訪問がまだ届いていない間は、少し待ってもう一度
+    if (cases.length) {
+      const t = await currentUser.getIdToken();
+      const r = await fetch(`/api/demo-url?cases=${encodeURIComponent(cases.join(","))}`, { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        const before = JSON.stringify(demoUrls);
+        if (all) { demoUrls = j.items || {}; demoFullDone = true; }
+        else demoUrls = { ...demoUrls, ...(j.items || {}) };
+        if (JSON.stringify(demoUrls) !== before) { applyDemoUrls(); renderList(); renderVisitList(); renderAllExtras(); }
+      }
     }
   } catch { /* 取得できなくてもアプリは使える */ }
   syncStoreInfo();
-  demoTimer = setTimeout(loadDemoUrls, 5 * 60 * 1000); // 5分ごとに確認
+  demoTimer = setTimeout(loadDemoUrls, DEMO_POLL_MS); // 30分ごとに確認
 }
 /* 店舗情報の書き戻し：デモ作成中に調べた営業時間・定休日・住所・特徴を、受け口（/api/demo-store-info）から取り込み、訪問の項目に反映する。
    反映の規則は store-info.js。反映したら受け口に「反映済み」と知らせる（二度取り込まない）。住所が変わったら、その住所からピンの位置を立て直す */
@@ -4205,9 +4228,9 @@ async function syncStoreInfo() {
   } catch (e) { console.warn("店舗情報の反映に失敗しました", e); }
   finally { storeSyncing = false; }
 }
-let lastDemoPoll = 0;   // #16：前面に戻るたびに全件を読み直さない（最短1分）
+let lastDemoPoll = 0;   // 前面に戻った時は、前回の確認から30分以上たっている時だけ確認する（すぐ見たい時は「下に引っ張って更新」）
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && dataLoaded && Date.now() - lastDemoPoll > 60000) { loadDemoUrls(); resendDemos(); }
+  if (document.visibilityState === "visible" && dataLoaded && Date.now() - lastDemoPoll > DEMO_POLL_MS) { loadDemoUrls(); resendDemos(); }
 });
 
 /* ---------- 下に引っ張って更新（全員が使える） ----------
@@ -4246,7 +4269,7 @@ async function refreshAll() {
     const [rs, vs] = await Promise.all([
       getDocsFromServer(query(collection(db, "reports"), orderBy("createdAt", "desc"))),
       getDocsFromServer(query(collection(db, "visits"), orderBy("createdAt", "desc"))),
-      loadDemoUrls()
+      loadDemoUrls(true)
     ]);
     setReports(rs.docs.map((d) => ({ id: d.id, ...d.data() })));
     setVisits(vs.docs.map((d) => ({ id: d.id, ...d.data() })));

@@ -77,10 +77,9 @@ test("再送：送信済みでも30分たってデモが無ければ送り直す
 test("掃除：30日たった依頼と印を消す。トークン未設定なら送らない", async () => {
   const DEMO_URLS = kv2();
   DEMO_URLS.m.set("queue:A010", q("A010", "2026-10-01T00:00:00Z"));
-  DEMO_URLS.m.set("sent:A011", JSON.stringify({ mapsUrl: "x", at: "2026-10-01T00:00:00Z" }));
-  DEMO_URLS.m.set("queue:A012", q("A012", "2026-12-09T23:00:00Z"));
+    DEMO_URLS.m.set("queue:A012", q("A012", "2026-12-09T23:00:00Z"));
   const r = await sweepQueue({ DEMO_URLS }, async () => { throw new Error("呼ばれない"); }, NOW);
-  assert.equal(DEMO_URLS.m.has("queue:A010"), false); assert.equal(DEMO_URLS.m.has("sent:A011"), false);
+  assert.equal(DEMO_URLS.m.has("queue:A010"), false); // 送信済み印は保存時の有効期限（30日）でKVが自動で消すので、掃除では触らない
   assert.equal(DEMO_URLS.m.has("queue:A012"), true); assert.equal(r.redispatched.length, 0);
 });
 

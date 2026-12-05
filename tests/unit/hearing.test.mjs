@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cleanAnswers, onRequestPost } from "../../functions/api/hearing.js";
 
-const kv = () => { const m = new Map(); return { m, put: async (k, v) => m.set(k, v), get: async (k, t) => (m.has(k) ? JSON.parse(m.get(k)) : null) }; };
+const kv = () => { const m = new Map(); return { m, put: async (k, v) => m.set(k, v), list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }), get: async (k, t) => (m.has(k) ? JSON.parse(m.get(k)) : null) }; };
 const req = (body, ip = "1.1.1.1") => new Request("https://x/api/hearing", { method: "POST", headers: { "CF-Connecting-IP": ip }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
 test("cleanAnswers: 文字列だけ・キーは英数字だけ・長さを切る", () => {

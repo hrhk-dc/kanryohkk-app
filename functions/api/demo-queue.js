@@ -11,6 +11,7 @@
 // 保存先は /api/demo-url と同じ Cloudflare KV（DEMO_URLS）。キーは "queue:<案件番号>"。
 
 import { checkMember, sameText } from "./demo-url.js";
+import { readIds, addId, dropId } from "../../lib/kv-index.js";
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
@@ -41,7 +42,7 @@ export async function dispatchDemo(env, { caseNo, mapsUrl, visitDate }, fetchFn 
     body: JSON.stringify({ ref: "main", inputs })
   });
   if (r.status !== 204) return "failed:" + r.status;
-  await env.DEMO_URLS.put("sent:" + caseNo, JSON.stringify({ mapsUrl, at: new Date(now).toISOString() }));
+  await env.DEMO_URLS.put("sent:" + caseNo, JSON.stringify({ mapsUrl, at: new Date(now).toISOString() }), { expirationTtl: KEEP_MS / 1000 }); // 古い印はKVが自動で消す（list での掃除は不要）
   return "sent";
 }
 
@@ -75,35 +76,20 @@ export async function putRequestFile(env, { caseNo, mapsUrl, visitDate, info = {
 // 未送信・取りこぼしの依頼をもう一度送り、古い印・依頼を掃除する（アプリを開いた時に呼ばれる）
 export async function sweepQueue(env, fetchFn = fetch, now = Date.now()) {
   const out = { redispatched: [], cleaned: 0, failed: 0 };
-  let cursor;
   const queued = [];
-  do {
-    const page = await env.DEMO_URLS.list({ prefix: "queue:", cursor });
-    for (const { name } of page.keys) { const v = await env.DEMO_URLS.get(name, "json"); if (v) queued.push([name, v]); }
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
+  for (const id of await readIds(env.DEMO_URLS, "queue", "queue:")) { const v = await env.DEMO_URLS.get("queue:" + id, "json"); if (v) queued.push(["queue:" + id, v]); else await dropId(env.DEMO_URLS, "queue", "queue:", id); }
   queued.sort((a, b) => String(a[1].at).localeCompare(String(b[1].at)));
   for (const [name, q] of queued) {
     const done = await env.DEMO_URLS.get(q.caseNo, "json");
-    if (done?.url) { await env.DEMO_URLS.delete(name); await env.DEMO_URLS.delete("sent:" + q.caseNo); out.cleaned++; continue; }
-    if (now - Date.parse(q.at || 0) > KEEP_MS) { await env.DEMO_URLS.delete(name); await env.DEMO_URLS.delete("sent:" + q.caseNo); out.cleaned++; continue; }
+    if (done?.url) { await env.DEMO_URLS.delete(name); await env.DEMO_URLS.delete("sent:" + q.caseNo); await dropId(env.DEMO_URLS, "queue", "queue:", q.caseNo); out.cleaned++; continue; }
+    if (now - Date.parse(q.at || 0) > KEEP_MS) { await env.DEMO_URLS.delete(name); await env.DEMO_URLS.delete("sent:" + q.caseNo); await dropId(env.DEMO_URLS, "queue", "queue:", q.caseNo); out.cleaned++; continue; }
     if (out.redispatched.length >= 5) continue;                      // 1回に再送するのは5件まで
     try {
       const r = await dispatchDemo(env, { caseNo: q.caseNo, mapsUrl: q.mapsUrl, visitDate: q.visitDate }, fetchFn, now);
       if (r === "sent") out.redispatched.push(q.caseNo); else if (r.startsWith("failed")) out.failed++;
     } catch (e) { out.failed++; }
   }
-  // 依頼がもう無いのに残っている「送信済み印」を掃除
-  cursor = undefined;
-  do {
-    const page = await env.DEMO_URLS.list({ prefix: "sent:", cursor });
-    for (const { name } of page.keys) {
-      const v = await env.DEMO_URLS.get(name, "json");
-      const hasQueue = queued.some(([qn]) => qn === "queue:" + name.slice(5));
-      if (!hasQueue && (!v || now - Date.parse(v.at || 0) > KEEP_MS)) { await env.DEMO_URLS.delete(name); out.cleaned++; }
-    }
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
+  // 「送信済み印」は保存時に30日の有効期限を付けているので、KVが自動で消す（一覧での掃除はしない）
   return out;
 }
 
@@ -135,6 +121,7 @@ export async function onRequestPost({ request, env }) {
       await env.DEMO_URLS.put("queue:" + caseNo, JSON.stringify({
         caseNo, mapsUrl, visitDate: String(it.visitDate || "").slice(0, 10), info, at: new Date().toISOString()
       }));
+      await addId(env.DEMO_URLS, "queue", "queue:", caseNo);
       queued.push(caseNo);
       try {
         try { files[caseNo] = await putRequestFile(env, { caseNo, mapsUrl, visitDate: String(it.visitDate || "").slice(0, 10), info }); } catch (e) { files[caseNo] = "error"; }
@@ -153,15 +140,7 @@ export async function onRequestGet({ request, env }) {
     if (!env.DEMO_URLS) return json(503, { ok: false, error: "保存場所（KV：DEMO_URLS）が紐付けられていません" });
     if (!tokenOk(request, env)) return json(401, { ok: false, error: "合言葉が違います" });
     const items = [];
-    let cursor;
-    do {
-      const page = await env.DEMO_URLS.list({ prefix: "queue:", cursor });
-      for (const { name } of page.keys) {
-        const v = await env.DEMO_URLS.get(name, "json");
-        if (v) items.push(v);
-      }
-      cursor = page.list_complete ? undefined : page.cursor;
-    } while (cursor);
+    for (const id of await readIds(env.DEMO_URLS, "queue", "queue:")) { const v = await env.DEMO_URLS.get("queue:" + id, "json"); if (v) items.push(v); }
     items.sort((a, b) => String(a.at).localeCompare(String(b.at)));
     return json(200, { ok: true, items });
   } catch (e) {
@@ -175,5 +154,6 @@ export async function onRequestDelete({ request, env }) {
   const caseNo = String(new URL(request.url).searchParams.get("caseNo") || "").trim().toUpperCase();
   if (!CASE.test(caseNo)) return json(400, { ok: false, error: "案件番号の形式が正しくありません" });
   await env.DEMO_URLS.delete("queue:" + caseNo);
+  await dropId(env.DEMO_URLS, "queue", "queue:", caseNo);
   return json(200, { ok: true, caseNo, deleted: true });
 }
