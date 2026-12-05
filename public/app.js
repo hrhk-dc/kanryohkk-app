@@ -688,6 +688,7 @@ function setReports(all) {
 }
 function setVisits(all) {
   mlAllVisits = all.filter((v) => !isTrashed(v));
+  visitsLoaded = true;
   if (storeInfoWait && mlAllVisits.length) setTimeout(syncStoreInfo, 0);
   visits = mlAllVisits.filter((v) => !isLaterVisit(v) && !isNgVisit(v)); // 後で訪問（ml_later）・訪問NG（ml_ng）は完了報告の画面（予定・訪問リスト・集計）に出さない
   trashVisits = all.filter(isTrashed);
@@ -2787,6 +2788,7 @@ function renderNg() {
         <div class="mini-title">${v.caseNo ? `<span class="case-no">${esc(v.caseNo)}</span>` : ""}<span class="mini-shop">${esc(shopOf(v) || "（店舗名なし）")}</span></div>
         <div class="mini-sub">${[placeOf(v), industryOf(v), personOf(v)].filter(Boolean).map(esc).join(" · ")}</div>
         ${memoHtml(v)}
+        ${textOf(v, "ml_ngreason") ? `<div class="mini-sub">理由：${esc(textOf(v, "ml_ngreason"))}</div>` : ""}
         ${by ? `<div class="mini-sub">${esc(members?.names?.[by] || by.split("@")[0])}が訪問NGにしました</div>` : ""}
       </div>
       <div class="btn-row" style="margin:0">
@@ -2797,6 +2799,13 @@ function renderNg() {
       }).join("")
     : `<p class="empty">${n ? "条件に合う店舗はありません" : "訪問NGリストは空です<br><small>予定の「訪問NG」から入れられます</small>"}</p>`;
 }
+// 以前のマップリストの訪問NG（vla_blocks）は、訪問NGリストへ移したあとも残してある。ここで解除・削除したら、同じ店の分も外す
+// （残すと、次にマップリストを開いたときに、また訪問NGに戻ってしまう）。移していない店・失敗は無視
+function legacyNgClear(v) {
+  const id = (v.items || []).find((i) => i.id === "ml_placeId")?.value;
+  if (!id || !currentUser) return;
+  deleteDoc(doc(db, "vla_blocks", encodeURIComponent(String(id)))).catch(() => { /* なければ何もしない */ });
+}
 $("#ngSearch")?.addEventListener("input", renderNg);
 $("#ngList")?.addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-ng-back], button[data-ng-del]");
@@ -2804,8 +2813,8 @@ $("#ngList")?.addEventListener("click", async (e) => {
   const v = ngVisits().find((x) => x.id === (btn.dataset.ngBack || btn.dataset.ngDel));
   if (!v || !canModify(v)) return;
   btn.disabled = true;
-  if (btn.dataset.ngBack) { if (!(await setVisitNg(v, false))) btn.disabled = false; }
-  else { await deleteVisitAsk(v); btn.disabled = false; } // 削除：確認のあとゴミ箱へ（7日間は元に戻せる。完全に消えるのは7日後）
+  if (btn.dataset.ngBack) { if (!(await setVisitNg(v, false))) btn.disabled = false; else legacyNgClear(v); }
+  else { await deleteVisitAsk(v); btn.disabled = false; legacyNgClear(v); } // 削除：確認のあとゴミ箱へ（7日間は元に戻せる。完全に消えるのは7日後）
 });
 $("#todayNgBtn")?.addEventListener("click", () => showTab("ng"));
 // 予定から後日訪問リストへ（訪問日・時刻は空にする）
@@ -4492,6 +4501,30 @@ async function migrateLaterFromLocal() {
   } catch (e) { console.warn("後で訪問の移行をもう一度行います", e); }
 }
 
+// 訪問NG（本体の訪問NGリストとマップリストの訪問NG一覧は、同じ visits の ml_ng の印を見る）。
+// 店の書類が無ければ NG 専用で作り（ml_ngonly。解除したらゴミ箱へ）、あれば NG の印だけ付ける。ゴミ箱の中なら戻す
+const NG_REASON_ID = "ml_ngreason", NG_ONLY_ID = "ml_ngonly";
+let visitsLoaded = false;
+async function ngUpsert(shop, reason) {
+  const ref = doc(db, "visits", "ml_" + encodeURIComponent(String(shop.id)));
+  const counterRef = doc(db, "counters", "caseNo");
+  const ngItems = () => [{ ...NG_ITEM }, { id: NG_REASON_ID, label: "訪問NGの理由", type: "text", value: reason || "" }];
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists()) {
+      const items = (snap.data().items || []).filter((i) => i.id !== "ml_ng" && i.id !== NG_REASON_ID).concat(ngItems());
+      tx.update(ref, { items, trashedAt: deleteField(), trashedBy: deleteField(), updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+      return "updated";
+    }
+    const cs = await tx.get(counterRef);
+    const last = cs.exists() ? (cs.data().last || 0) : 0;
+    const items = buildShopItems(shop).concat(ngItems(), [{ id: NG_ONLY_ID, label: "NG専用", type: "text", value: "1" }]);
+    tx.set(counterRef, { last: last + 1, updatedAt: serverTimestamp() });
+    tx.set(ref, { caseNo: fmtCaseNo(last + 1), visitDate: "", items, order: 0, authorUid: currentUser.uid, authorEmail: currentUser.email, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    return "created";
+  });
+}
+
 window.dcVisitBridge = {
   // 訪問予定の一覧（マップリストから入れた訪問だけ。後で訪問は入らない。完了報告の画面の予定には、手で入れた訪問も出る）
   list() {
@@ -4522,6 +4555,33 @@ window.dcVisitBridge = {
       if (!pos) pos = coordOf(it("mapsUrl")?.value);
       return { id: v.id, placeId: it("ml_placeId")?.value || "", name: it("shopName")?.value || (shop && shop.name) || "", address: it("address")?.value || (shop && shop.address) || "", lat: pos ? pos.lat : null, lng: pos ? pos.lng : null };
     }));
+  },
+
+  // 訪問NGの一覧（本体の訪問NGリストと同じ。visits の ml_ng の印が付いたもの）。visitsLoaded：訪問の読み込みが済んだか
+  ngReady() { return visitsLoaded; },
+  ngList() {
+    return mlAllVisits.filter(isNgVisit).map((v) => {
+      const it = (id) => (v.items || []).find((i) => i.id === id);
+      const t = v.createdAt && typeof v.createdAt.toMillis === "function" ? v.createdAt.toMillis() : 0;
+      return { id: it("ml_placeId")?.value || v.id, name: it("shopName")?.value || "", reason: it(NG_REASON_ID)?.value || "", at: t };
+    });
+  },
+  async addNg(shop, reason) {
+    if (!currentUser) throw new Error("訪問NGの登録には、ログインしてください");
+    const v = bridgeDoc(shop.id);
+    if (v) {
+      const items = (v.items || []).filter((i) => i.id !== "ml_ng" && i.id !== NG_REASON_ID).concat([{ ...NG_ITEM }, { id: NG_REASON_ID, label: "訪問NGの理由", type: "text", value: reason || "" }]);
+      await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
+      return;
+    }
+    await ngUpsert(shop, reason);
+  },
+  async removeNg(id) {
+    const v = bridgeDoc(id);
+    if (!v || !isNgVisit(v)) return;
+    if ((v.items || []).some((i) => i.id === NG_ONLY_ID)) { await moveToTrash("visits", v); return; }   // NG専用の書類は、解除したらゴミ箱へ
+    const items = (v.items || []).filter((i) => i.id !== "ml_ng" && i.id !== NG_REASON_ID);
+    await updateDoc(doc(db, "visits", v.id), { items, updatedAt: serverTimestamp(), updatedBy: currentUser.email });
   },
 
   // 後で訪問の一覧（visits のうち ml_later の印が付いたもの）

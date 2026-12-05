@@ -1247,7 +1247,7 @@
     const s = findShop(id);
     if (!s) return;
     try {
-      state.blocks = await D.addBlock({ id, name: s.name, reason, at: Date.now() });
+      state.blocks = await D.addBlock({ id, name: s.name, reason, at: Date.now(), shop: stripScores(s) });
     } catch (e) {
       // 保存できなかったときは、登録できたように見せない（シートは開いたまま）
       console.error('訪問NGの保存に失敗', e);
@@ -1285,7 +1285,7 @@
       return;
     }
     toast('解除しました（次の検索から表示されます）');
-    renderSearchBlocks();
+    renderAll();
     openBlockList();
   }
 
@@ -1655,6 +1655,8 @@
   // 完了報告アプリの訪問リストが変わったら、この画面も読み直す（同じデータを見る）
   function visitsChanged() {
     syncVisits();
+    // 訪問NGは訪問リストと同じデータ。本体側で入れた・戻したNGも、ここに反映する
+    if (state.user) D.getBlocks().then((b) => { state.blocks = b; renderAll(); }).catch(() => {});
     renderAll();
   }
   async function init() {

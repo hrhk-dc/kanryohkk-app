@@ -140,6 +140,7 @@
     if (!failed) { try { localStorage.removeItem(LOCAL_BLOCKS); } catch (e) { /* 無視 */ } }
   }
 
+  const migratedNg = new Set();   // 訪問NGリストへ移す操作を、同じ画面の間は1店1回だけにする
   async function listBlocks() {
     const f = await firebase();
     const u = await currentUser();
@@ -260,30 +261,50 @@
       return j.label || null;
     },
 
-    // 訪問NG。ログイン中は Firebase（完了報告アプリと同じ）、未ログインはこの端末の中だけ
+    // 訪問NG。ログイン中は、完了報告アプリの訪問NGリストと同じもの（visits の ml_ng の印）。未ログインは、この端末の中だけ。
+    // 以前の訪問NG（vla_blocks）は、読み込むときに訪問NGリストへ移す（元のデータは残す。解除するときに一緒に外す）
     async getBlocks() {
-      return listBlocks();
+      const u = await currentUser();
+      const br = window.dcVisitBridge;
+      if (!u || !br || !br.ngList) return listBlocks();
+      let legacy = [];
+      try { legacy = await listBlocks(); } catch (e) { legacy = []; }
+      const ng = br.ngList();
+      const have = new Set(ng.map((b) => String(b.id)));
+      const ready = !!(br.ngReady && br.ngReady());
+      for (const b of legacy) {
+        if (have.has(String(b.id))) continue;
+        if (ready && !migratedNg.has(String(b.id))) {
+          migratedNg.add(String(b.id));
+          try { await br.addNg({ id: b.id, name: b.name }, b.reason); } catch (e) { /* 移せなかった分は次の機会に（元のデータは残っている） */ }
+        }
+        ng.push(b);   // 訪問の読み込み前・移せなかった分も、見せるだけは見せる
+        have.add(String(b.id));
+      }
+      return ng;
     },
     async addBlock(block) {
-      const f = await firebase();
       const u = await currentUser();
+      const br = window.dcVisitBridge;
       if (!u) {
         const list = localBlocks().filter((b) => String(b.id) !== String(block.id));
         list.push({ id: String(block.id), name: block.name || '', reason: block.reason || '', at: block.at || Date.now() });
         return saveLocalBlocks(list);
       }
-      await f.fsM.setDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(block.id)), {
-        name: block.name || '', reason: block.reason || '', at: block.at || Date.now(),
-        createdBy: u.uid, createdByName: u.displayName || '',
-      });
-      return listBlocks();
+      if (!br || !br.addNg) throw new Error('訪問リストを読み込み中です。少し待ってからもう一度お試しください');
+      await br.addNg(block.shop || { id: block.id, name: block.name }, block.reason);
+      const ng = br.ngList();
+      const id = String(block.id);
+      return ng.some((b) => String(b.id) === id) ? ng : ng.concat([{ id, name: block.name || '', reason: block.reason || '', at: block.at || Date.now() }]);   // 読み込みの反映前でも、登録した店を入れて返す
     },
     async removeBlock(id) {
       const f = await firebase();
       const u = await currentUser();
       if (!u) return saveLocalBlocks(localBlocks().filter((b) => String(b.id) !== String(id)));
-      await f.fsM.deleteDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(id)));
-      return listBlocks();
+      const br = window.dcVisitBridge;
+      if (br && br.removeNg) await br.removeNg(id);
+      try { await f.fsM.deleteDoc(f.fsM.doc(f.db, BLOCKS, blockDocId(id))); } catch (e) { /* 以前の登録が無い場合は無視（移し済み） */ }
+      return br && br.ngList ? br.ngList().filter((b) => String(b.id) !== String(id)) : [];
     },
 
     // 提案の地図画像（PNG）。店の位置を番号つきのピンで並べたもの。APIキーはサーバーの中だけ
